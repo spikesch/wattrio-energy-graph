@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.5 – 2026-12-08
+
+**Deutsch**
+- Titel in Glasbuchstaben eine Stufe kleiner, passend zum Schriftzug „Wattrio Energiefluss“
+
+**English**
+- Glass-letter title one step smaller, matching the "Wattrio Energiefluss" wordmark
+
 ## 0.2.4 – 2026-12-08
 
 **Deutsch**

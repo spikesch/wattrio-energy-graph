@@ -5,7 +5,7 @@
 // Mit Wattrio Energiefluss übernimmt die Karte Akkus, PV, Netzbezug und
 // Strompreis automatisch; ohne Wattrio trägt man die Sensoren selbst ein.
 
-const WEG_VERSION = "0.2.4";
+const WEG_VERSION = "0.2.5";
 const WEG_TAG = "wattrio-energy-graph-card";
 
 const WEG_THEMES = {
@@ -112,7 +112,7 @@ class WattrioEnergyGraphCard extends HTMLElement {
         /* Farbwelt Wattrio: Titel in Glasbuchstaben wie der Wattrio-Schriftzug,
            mit der Kartenbreite wachsend wie dort */
         ha-card { container-type:inline-size; }
-        .head b.glass { font-weight:700; font-size:clamp(17px, 2.45cqw, 36px); letter-spacing:.08em; line-height:1.15; opacity:.5;
+        .head b.glass { font-weight:700; font-size:clamp(15px, 2.06cqw, 30px); letter-spacing:.08em; line-height:1.15; opacity:.5;
           background:linear-gradient(180deg, rgba(255,255,255,.95) 0%, rgba(216,239,255,.55) 45%, rgba(168,212,255,.3) 55%, rgba(207,234,255,.6) 100%);
           -webkit-background-clip:text; background-clip:text; color:transparent;
           -webkit-text-stroke:.5px rgba(207,234,255,.5); filter:drop-shadow(0 1px 1.5px rgba(0,6,15,.75)); }
