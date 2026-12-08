@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.6 – 2026-12-08
+
+**Deutsch**
+- Netzbezug-Balken zeigen ihren Wert (kWh) jetzt immer: schmale Balken senkrecht darüber, breite waagerecht wie bisher
+- Balkenwerte liegen über PV-Fläche und Akkulinien und werden nicht mehr verdeckt
+
+**English**
+- Grid import bars now always show their value (kWh): vertically above narrow bars, horizontally on wide ones as before
+- Bar values sit above the PV area and battery lines and are no longer hidden
+
 ## 0.2.5 – 2026-12-08
 
 **Deutsch**

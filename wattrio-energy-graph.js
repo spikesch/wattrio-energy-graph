@@ -5,7 +5,7 @@
 // Mit Wattrio Energiefluss übernimmt die Karte Akkus, PV, Netzbezug und
 // Strompreis automatisch; ohne Wattrio trägt man die Sensoren selbst ein.
 
-const WEG_VERSION = "0.2.5";
+const WEG_VERSION = "0.2.6";
 const WEG_TAG = "wattrio-energy-graph-card";
 
 const WEG_THEMES = {
@@ -463,6 +463,7 @@ class WattrioEnergyGraphCard extends HTMLElement {
 
     // Netzbezug als hohle Balken mit Wert (anklickbar: Verbraucher der Stunde)
     const hits = this._el("g", {}, null);
+    const labs = this._el("g", {}, null); // Balkenwerte, kommen über PV-Fläche und Akkulinien
     BZx.forEach((b) => {
       if (b.v < 0.1 || b.t + 3600 <= t0) return;
       const x = X(b.t) + 2, w = Math.max(2, X(b.t + 3600) - X(b.t) - 4), y = Yb(b.v), h = Math.max(1, y1 - y), rr = Math.min(3, h, w / 2);
@@ -471,7 +472,10 @@ class WattrioEnergyGraphCard extends HTMLElement {
       this._el("path", { d, fill: "none", stroke: T.bar, "stroke-width": 1.6, "stroke-linejoin": "round", "stroke-dasharray": b.partial ? "3 2" : null }, g);
       const hit = this._el("rect", { x: x - 1, y: Math.min(y - 16, y1 - 24), width: w + 2, height: y1 - Math.min(y - 16, y1 - 24), fill: "transparent", class: "hit" }, hits);
       hit.addEventListener("click", (e) => { e.stopPropagation(); this._openHour(b, x + w / 2); });
-      if (b.v >= 0.5 && w > 16) this._txt(g, x + w / 2, y - 5, this._fmt(b.v, 1), { class: "ax", "text-anchor": "middle", fill: "#ffffff", "font-size": 10.5, "font-weight": 600, stroke: T.surf, "stroke-width": 3, "paint-order": "stroke", "stroke-linejoin": "round" });
+      // Wert über dem Balken; schmale Balken (viele Stunden im Bild) bekommen ihn senkrecht
+      const lab = { class: "ax", fill: "#ffffff", "font-weight": 600, stroke: T.surf, "stroke-width": 3, "paint-order": "stroke", "stroke-linejoin": "round" };
+      if (w > 16) this._txt(labs, x + w / 2, y - 5, this._fmt(b.v, 1), { ...lab, "text-anchor": "middle", "font-size": 10.5 });
+      else if (w >= 6) { const lx = x + w / 2 + 3.5, ly = y - 4; this._txt(labs, lx, ly, this._fmt(b.v, 1), { ...lab, "font-size": 9.5, transform: `rotate(-90 ${lx} ${ly})` }); }
     });
 
     // PV-Fläche
@@ -509,6 +513,8 @@ class WattrioEnergyGraphCard extends HTMLElement {
       this._el("path", { d, fill: "none", stroke: T.surf, "stroke-width": 5, "stroke-linejoin": "round", opacity: 0.8 }, g);
       this._el("path", { d, fill: "none", stroke: T.bats[i % T.bats.length], "stroke-width": 2.2, "stroke-linejoin": "round", "stroke-linecap": "round" }, g);
     });
+
+    g.appendChild(labs);
 
     // Endwerte an der Jetzt-Linie
     const priceAt = (t) => { for (const p of PW) if (t >= p.t && t < p.t + p.d) return p; return null; };
