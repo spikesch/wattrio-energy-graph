@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.7 – 2026-12-08
+
+**Deutsch**
+- Zurückblättern: mit ‹ und › neben dem Titel tageweise in die Vergangenheit, „heute“ springt zurück zur aktuellen Ansicht
+- Ältere Preise kommen bei Tibber Prices über den Dienst `get_price`, sonst aus dem Verlauf des Preis-Sensors
+
+**English**
+- Paging: ‹ and › next to the title go back day by day, "heute" returns to the live view
+- Older prices come from Tibber Prices' `get_price` service, otherwise from the price sensor's history
+
 ## 0.2.6 – 2026-12-08
 
 **Deutsch**

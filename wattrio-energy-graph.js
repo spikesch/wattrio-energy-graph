@@ -5,7 +5,7 @@
 // Mit Wattrio Energiefluss übernimmt die Karte Akkus, PV, Netzbezug und
 // Strompreis automatisch; ohne Wattrio trägt man die Sensoren selbst ein.
 
-const WEG_VERSION = "0.2.6";
+const WEG_VERSION = "0.2.7";
 const WEG_TAG = "wattrio-energy-graph-card";
 
 const WEG_THEMES = {
@@ -116,6 +116,12 @@ class WattrioEnergyGraphCard extends HTMLElement {
           background:linear-gradient(180deg, rgba(255,255,255,.95) 0%, rgba(216,239,255,.55) 45%, rgba(168,212,255,.3) 55%, rgba(207,234,255,.6) 100%);
           -webkit-background-clip:text; background-clip:text; color:transparent;
           -webkit-text-stroke:.5px rgba(207,234,255,.5); filter:drop-shadow(0 1px 1.5px rgba(0,6,15,.75)); }
+        .nav { display:inline-flex; align-items:center; gap:4px; margin-right:auto; }
+        .nav button { background:transparent; border:1px solid ${T.grid}; color:${T.ax2}; border-radius:6px; font:inherit; font-size:12px;
+                      line-height:1; padding:4px 8px; cursor:pointer; font-variant-numeric:tabular-nums; }
+        .nav button.ar { font-size:15px; padding:2px 8px 4px; }
+        .nav button:hover:not(:disabled) { color:${T.lbl}; border-color:${T.ax}; }
+        .nav button:disabled { opacity:.35; cursor:default; }
         .legend { display:flex; gap:12px; flex-wrap:wrap; color:${T.ax2}; font-size:12px; }
         .legend span { display:inline-flex; align-items:center; gap:5px; }
         .sw { width:10px; height:10px; border-radius:2px; display:inline-block; box-sizing:border-box; }
@@ -152,13 +158,44 @@ class WattrioEnergyGraphCard extends HTMLElement {
         .pop .note.warn { margin:0 0 6px; font-size:11px; font-style:italic; }
       </style>
       <ha-card>
-        <div class="head"><b${this._cfg.theme === "neon" ? "" : ' class="glass"'}></b><div class="legend"></div></div>
+        <div class="head"><b${this._cfg.theme === "neon" ? "" : ' class="glass"'}></b><div class="nav"><button class="ar prev" title="Einen Tag zurück">‹</button><button class="when" title="Zurück zu jetzt"></button><button class="ar next" title="Einen Tag vor">›</button></div><div class="legend"></div></div>
         <div class="chart"><div class="msg">Lade Daten …</div></div>
       </ha-card>`;
     this.shadowRoot.querySelector(".head b").textContent = this._cfg.title || "";
     this._chart = this.shadowRoot.querySelector(".chart");
     this._legend = this.shadowRoot.querySelector(".legend");
     if (this._ro) this._ro.observe(this._chart);
+    const nav = this.shadowRoot.querySelector(".nav");
+    nav.querySelector(".prev").onclick = () => this._page(-1);
+    nav.querySelector(".next").onclick = () => this._page(1);
+    nav.querySelector(".when").onclick = () => this._page(0);
+    this._updateNav();
+  }
+
+  // ---------- Blättern: tageweise zurück, 0 = jetzt ----------
+  _page(d) {
+    const off = d === 0 ? 0 : Math.min(0, (this._off || 0) + d);
+    if (off === (this._off || 0)) return;
+    this._off = off;
+    this._closeHour();
+    this._updateNav();
+    if (this._chart) this._chart.style.opacity = ".55";
+    this._load();
+  }
+  _updateNav() {
+    const nav = this.shadowRoot && this.shadowRoot.querySelector(".nav");
+    if (!nav) return;
+    const off = this._off || 0, tz = (this._hass && this._hass.config && this._hass.config.time_zone) || undefined;
+    nav.querySelector(".when").textContent = off === 0 ? "heute" : off === -1 ? "gestern"
+      : new Date(Date.now() + off * 86400000).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", timeZone: tz });
+    nav.querySelector(".next").disabled = off === 0;
+    nav.querySelector(".when").disabled = off === 0;
+  }
+  _endOfDay(t) {
+    const tz = (this._hass && this._hass.config && this._hass.config.time_zone) || undefined;
+    const p = new Intl.DateTimeFormat("en-CA", { timeZone: tz, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" })
+      .formatToParts(new Date(t * 1000)).reduce((o, x) => ((o[x.type] = x.value), o), {});
+    return t - ((+p.hour) * 3600 + (+p.minute) * 60 + (+p.second)) + 86400;
   }
 
   _renderLegend() {
@@ -278,14 +315,43 @@ class WattrioEnergyGraphCard extends HTMLElement {
     return P;
   }
 
+  // Preise eines beliebigen Zeitraums (beim Zurückblättern). Tibber Prices: Dienst get_price;
+  // sonst der Verlauf des Preissensors. Stufen kommen aus _fallbackLevels.
+  async _loadPricesRange(r, a, b) {
+    const hass = this._hass, P = [], iso = (t) => new Date(t * 1000).toISOString();
+    const push = (t, v) => { if (isFinite(t) && v != null && isFinite(v)) P.push({ t, v: +v, lv: null }); };
+    if (r.tibber_entry_id) {
+      try {
+        const res = await hass.callWS({ type: "call_service", domain: "tibber_prices", service: "get_price", return_response: true,
+          service_data: { entry_id: r.tibber_entry_id, start_time: iso(a), end_time: iso(b) } });
+        const list = (res && res.response && res.response.price_info) || [];
+        list.forEach((p) => push(Date.parse(p.startsAt || p.start_time) / 1000, p.total != null ? p.total * 100 : p.price_per_kwh));
+        if (P.length) return P;
+      } catch (e) { console.warn("wattrio-energy-graph: tibber_prices.get_price", e); }
+    }
+    const pe = r.price_entity;
+    if (!pe) return P;
+    const f = this._centFactor(pe);
+    try {
+      const hi = await hass.callWS({ type: "history/history_during_period", start_time: iso(a), end_time: iso(b), entity_ids: [pe], minimal_response: true, no_attributes: true });
+      (hi[pe] || []).forEach((e) => push(e.lu != null ? e.lu : Date.parse(e.last_updated) / 1000, parseFloat(e.s != null ? e.s : e.state) * f));
+    } catch (e) { /* ohne Verlauf */ }
+    return P;
+  }
+
   // ---------- Daten ----------
   async _load() {
     if (!this._hass || this._loading) return;
     this._loading = true;
     const c = this._cfg, hass = this._hass;
-    const now = Date.now() / 1000;
-    const t0 = Math.floor((now - c.hours_back * 3600) / 3600) * 3600;
+    const now = Date.now() / 1000, off = this._off || 0;
+    // Zurückgeblättert: Fenster um ganze Tage verschoben, endet am Ende des Folgetags
+    const A = now + off * 86400;
+    const t0 = Math.floor((A - c.hours_back * 3600) / 3600) * 3600;
+    const t1 = off ? this._endOfDay(A) + 86400 : null;
+    const live = !t1 || t1 > now;
     const startIso = new Date(t0 * 1000).toISOString();
+    const rng = t1 ? { start_time: startIso, end_time: new Date(Math.min(t1, now) * 1000).toISOString() } : { start_time: startIso };
     try {
       const T = performance.now(), times = {};
       const timed = (k, p) => Promise.resolve(p).then((v) => { times[k] = Math.round(performance.now() - T); return v; });
@@ -295,10 +361,10 @@ class WattrioEnergyGraphCard extends HTMLElement {
       const hist = r.batteries.map((b) => b.entity);
       // PV ändert sich im Sekundentakt: 5-Minuten-Mittel aus der Statistik statt tausender Rohwerte
       const [P, hi, st, pvs] = await Promise.all([
-        timed("preise", this._loadPrices(r, t0, startIso)),
-        hist.length ? timed("akkus", hass.callWS({ type: "history/history_during_period", start_time: startIso, entity_ids: hist, minimal_response: true, no_attributes: true, significant_changes_only: false })) : {},
-        r.grid_import ? timed("netz", hass.callWS({ type: "recorder/statistics_during_period", start_time: startIso, statistic_ids: [r.grid_import], period: "hour", types: ["change", "state"] })) : {},
-        r.pv ? timed("pv", this._loadPv(r.pv, startIso)) : [],
+        timed("preise", t1 ? this._loadPricesRange(r, t0 - 86400, t1) : this._loadPrices(r, t0, startIso)),
+        hist.length ? timed("akkus", hass.callWS({ type: "history/history_during_period", ...rng, entity_ids: hist, minimal_response: true, no_attributes: true, significant_changes_only: false })) : {},
+        r.grid_import ? timed("netz", hass.callWS({ type: "recorder/statistics_during_period", ...rng, statistic_ids: [r.grid_import], period: "hour", types: ["change", "state"] })) : {},
+        r.pv ? timed("pv", this._loadPv(r.pv, rng, live)) : [],
       ]);
       console.debug("wattrio-energy-graph: Ladezeiten (ms)", times, "gesamt", Math.round(performance.now() - T));
       P.sort((a, b) => a.t - b.t);
@@ -314,8 +380,8 @@ class WattrioEnergyGraphCard extends HTMLElement {
       if (r.pv) series[r.pv] = pvs;
       const toSec = (x) => { const n = typeof x === "number" ? x : Date.parse(x); return n > 1e11 ? n / 1000 : n; };
       const BZ = ((st && st[r.grid_import]) || []).map((q) => ({ t: toSec(q.start), v: q.change != null ? Math.max(0, q.change) : null, state: q.state }))
-        .filter((b) => b.v != null && b.t >= t0);
-      this._data = { t0, P: PU, series, BZ };
+        .filter((b) => b.v != null && b.t >= t0 && (!t1 || b.t < t1));
+      this._data = { t0, t1, live, P: PU, series, BZ };
       this._err = null;
       if (!r.batteries.length && !PU.length && !r.pv && !r.grid_import) {
         this._err = "Keine Daten gefunden. Wattrio ist nicht installiert oder die Sensoren fehlen – bitte im Karteneditor eintragen.";
@@ -326,27 +392,30 @@ class WattrioEnergyGraphCard extends HTMLElement {
       console.warn("wattrio-energy-graph:", e);
     }
     this._loading = false;
+    if ((this._off || 0) !== off) { this._load(); return; } // währenddessen weitergeblättert
+    if (this._chart) this._chart.style.opacity = "";
+    this._updateNav();
     this._draw();
   }
 
   // PV als 5-Minuten-Mittel (Mitte des Intervalls), am Ende der aktuelle Wert.
   // Ohne Statistik (kein state_class) Rückfall auf den Verlauf.
-  async _loadPv(id, startIso) {
+  async _loadPv(id, rng, live = true) {
     const hass = this._hass;
     let out = [];
     try {
-      const st = await hass.callWS({ type: "recorder/statistics_during_period", start_time: startIso, statistic_ids: [id], period: "5minute", types: ["mean"] });
+      const st = await hass.callWS({ type: "recorder/statistics_during_period", ...rng, statistic_ids: [id], period: "5minute", types: ["mean"] });
       out = ((st && st[id]) || []).map((q) => {
         const s = typeof q.start === "number" ? q.start : Date.parse(q.start);
         return [(s > 1e11 ? s / 1000 : s) + 150, q.mean];
       }).filter((x) => isFinite(x[0]) && x[1] != null && isFinite(x[1]));
     } catch (e) { /* ohne Statistik */ }
     if (!out.length) {
-      const hi = await hass.callWS({ type: "history/history_during_period", start_time: startIso, entity_ids: [id], minimal_response: true, no_attributes: true });
+      const hi = await hass.callWS({ type: "history/history_during_period", ...rng, entity_ids: [id], minimal_response: true, no_attributes: true });
       return ((hi && hi[id]) || []).map((e) => [e.lu != null ? e.lu : Date.parse(e.last_updated) / 1000, parseFloat(e.s != null ? e.s : e.state)])
         .filter((x) => isFinite(x[0]));
     }
-    const cur = this._stateNum(id);
+    const cur = live ? this._stateNum(id) : null;
     if (cur != null) out.push([Date.now() / 1000, cur]);
     return out;
   }
@@ -382,15 +451,12 @@ class WattrioEnergyGraphCard extends HTMLElement {
     const W = host.clientWidth;
     if (!W) return;
     const { t0, P, series, BZ } = this._data;
-    const now = Date.now() / 1000;
+    const live = this._data.live !== false;
+    // Ganz in der Vergangenheit: Daten bis zum Fensterende, ohne Jetzt-Linie und Live-Werte
+    const now = live ? Date.now() / 1000 : this._data.t1;
     const tz = (this._hass && this._hass.config && this._hass.config.time_zone) || undefined;
-    const endOfDay = (t) => {
-      const p = new Intl.DateTimeFormat("en-CA", { timeZone: tz, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" })
-        .formatToParts(new Date(t * 1000)).reduce((o, x) => ((o[x.type] = x.value), o), {});
-      return t - ((+p.hour) * 3600 + (+p.minute) * 60 + (+p.second)) + 86400;
-    };
     const lastP = P.length ? P[P.length - 1].t + P[P.length - 1].d : 0;
-    const t1 = Math.max(endOfDay(now), lastP);
+    const t1 = this._data.t1 || Math.max(this._endOfDay(now), lastP);
     const PW = P.filter((p) => p.t + p.d > t0 && p.t < t1);
     const H = c.height;
 
@@ -401,8 +467,8 @@ class WattrioEnergyGraphCard extends HTMLElement {
         while (i < arr.length && arr[i][0] <= t) { if (isFinite(arr[i][1])) cur = arr[i][1]; i++; }
         out.push({ t, v: cur });
       }
-      const live = this._stateNum(id);
-      out.push({ t: now, v: live != null ? live : cur });
+      const lv = live ? this._stateNum(id) : null;
+      out.push({ t: now, v: lv != null ? lv : cur });
       return out;
     };
     const SOC = src.batteries.map((b) => sample(b.entity));
@@ -502,8 +568,10 @@ class WattrioEnergyGraphCard extends HTMLElement {
       }
       if (h % every === 0) this._txt(g, X(t), y1 + 15, String(h).padStart(2, "0"), { class: "ax", "text-anchor": "middle" });
     }
-    this._el("line", { x1: X(now), x2: X(now), y1: y0, y2: y1, stroke: T.now, "stroke-width": 1.5, "stroke-dasharray": "4 3" }, g);
-    this._txt(g, X(now), y0 - 4, "jetzt " + hhmm(now), { class: "ax", fill: T.now, "text-anchor": "middle" });
+    if (live) {
+      this._el("line", { x1: X(now), x2: X(now), y1: y0, y2: y1, stroke: T.now, "stroke-width": 1.5, "stroke-dasharray": "4 3" }, g);
+      this._txt(g, X(now), y0 - 4, "jetzt " + hhmm(now), { class: "ax", fill: T.now, "text-anchor": "middle" });
+    }
 
     // Akkulinien mit Trennring
     SOC.forEach((s, i) => {
@@ -519,10 +587,10 @@ class WattrioEnergyGraphCard extends HTMLElement {
     // Endwerte an der Jetzt-Linie
     const priceAt = (t) => { for (const p of PW) if (t >= p.t && t < p.t + p.d) return p; return null; };
     const items = [];
-    SOC.forEach((s, i) => { const v = s[s.length - 1].v; if (v != null) items.push({ y: Ys(v), s: `${this._fmt(v, 0)} %`, c: T.bats[i % T.bats.length] }); });
-    const pn = priceAt(now);
+    if (live) SOC.forEach((s, i) => { const v = s[s.length - 1].v; if (v != null) items.push({ y: Ys(v), s: `${this._fmt(v, 0)} %`, c: T.bats[i % T.bats.length] }); });
+    const pn = live ? priceAt(now) : null;
     if (pn) items.push({ y: Yp(pn.v), s: `${this._fmt(pn.v, 1)} ct`, c: T[pn.lv] });
-    if (PV.length) { const v = PV[PV.length - 1].v || 0; items.push({ y: Math.min(Yb(v), y1 - 10), s: `PV ${v < 1 ? this._fmt(v * 1000, 0) + " W" : this._fmt(v, 1) + " kW"}`, c: T.pv }); }
+    if (live && PV.length) { const v = PV[PV.length - 1].v || 0; items.push({ y: Math.min(Yb(v), y1 - 10), s: `PV ${v < 1 ? this._fmt(v * 1000, 0) + " W" : this._fmt(v, 1) + " kW"}`, c: T.pv }); }
     items.forEach((it) => { it.cy = it.y; });
     items.sort((a, b) => a.y - b.y);
     for (let i = 1; i < items.length; i++) if (items[i].y - items[i - 1].y < 16) items[i].y = items[i - 1].y + 16;
