@@ -68,7 +68,7 @@ Die Optionen ändert man über „Dashboard bearbeiten“ im Karteneditor oder i
 | Option | Standard | Bedeutung |
 |---|---|---|
 | `theme` | `wattrio` | `wattrio` (Navy-Glas wie Wattrio) oder `neon` (Ampelfarben, Neon-Balken) |
-| `title` | `Energie & Preise` | Überschrift |
+| `title` | `Wattrio Energie & Preise` | Überschrift |
 | `hours_back` | `24` | Stunden Vergangenheit |
 | `height` | `340` | Höhe des Grafen in Pixeln |
 | `refresh_minutes` | `5` | Daten alle so viele Minuten neu laden |

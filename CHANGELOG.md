@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.4 – 2026-12-08
+
+**Deutsch**
+- Standardtitel ist jetzt „Wattrio Energie & Preise“ (eigener Titel weiter über `title`)
+
+**English**
+- Default title is now "Wattrio Energie & Preise" (own title still via `title`)
+
 ## 0.2.3 – 2026-12-08
 
 **Deutsch**

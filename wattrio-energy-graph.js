@@ -5,7 +5,7 @@
 // Mit Wattrio Energiefluss übernimmt die Karte Akkus, PV, Netzbezug und
 // Strompreis automatisch; ohne Wattrio trägt man die Sensoren selbst ein.
 
-const WEG_VERSION = "0.2.3";
+const WEG_VERSION = "0.2.4";
 const WEG_TAG = "wattrio-energy-graph-card";
 
 const WEG_THEMES = {
@@ -71,7 +71,7 @@ class WattrioEnergyGraphCard extends HTMLElement {
   }
 
   setConfig(config) {
-    this._cfg = { theme: "wattrio", title: "Energie & Preise", hours_back: 24, height: 340, refresh_minutes: 5, wattrio: true, ...config };
+    this._cfg = { theme: "wattrio", title: "Wattrio Energie & Preise", hours_back: 24, height: 340, refresh_minutes: 5, wattrio: true, ...config };
     this._T = WEG_THEMES[this._cfg.theme] || WEG_THEMES.wattrio;
     this._src = null;
     this._data = null;
