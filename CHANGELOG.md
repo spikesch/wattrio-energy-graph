@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.1 – 2026-12-08
+
+**Deutsch**
+- Lädt schneller: PV kommt als 5-Minuten-Mittel aus der Langzeitstatistik statt als tausende Einzelwerte aus dem Verlauf (Rückfall auf den Verlauf, wenn der Sensor keine Statistik hat)
+- Die Quellen (Wattrio, Tibber Prices) werden nur beim ersten Laden ermittelt, nicht bei jeder Aktualisierung
+- Ladezeiten je Abfrage stehen in der Browser-Konsole (Stufe „Debug“)
+
+**English**
+- Loads faster: PV comes as 5-minute means from long-term statistics instead of thousands of single values from history (falls back to history if the sensor has no statistics)
+- Sources (Wattrio, Tibber Prices) are looked up on the first load only, not on every refresh
+- Load times per query are logged to the browser console (level "debug")
+
 ## 0.2.0 – 2026-12-08
 
 **Deutsch**

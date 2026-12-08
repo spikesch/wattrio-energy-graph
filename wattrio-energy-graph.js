@@ -5,7 +5,7 @@
 // Mit Wattrio Energiefluss übernimmt die Karte Akkus, PV, Netzbezug und
 // Strompreis automatisch; ohne Wattrio trägt man die Sensoren selbst ein.
 
-const WEG_VERSION = "0.2.0";
+const WEG_VERSION = "0.2.1";
 const WEG_TAG = "wattrio-energy-graph-card";
 
 const WEG_THEMES = {
@@ -280,15 +280,20 @@ class WattrioEnergyGraphCard extends HTMLElement {
     const t0 = Math.floor((now - c.hours_back * 3600) / 3600) * 3600;
     const startIso = new Date(t0 * 1000).toISOString();
     try {
-      const r = await this._resolve();
-      this._src = r;
-      this._renderLegend();
-      const hist = r.batteries.map((b) => b.entity).concat(r.pv ? [r.pv] : []);
-      const [P, hi, st] = await Promise.all([
-        this._loadPrices(r, t0, startIso),
-        hist.length ? hass.callWS({ type: "history/history_during_period", start_time: startIso, entity_ids: hist, minimal_response: true, no_attributes: true, significant_changes_only: false }) : {},
-        r.grid_import ? hass.callWS({ type: "recorder/statistics_during_period", start_time: startIso, statistic_ids: [r.grid_import], period: "hour", types: ["change", "state"] }) : {},
+      const T = performance.now(), times = {};
+      const timed = (k, p) => Promise.resolve(p).then((v) => { times[k] = Math.round(performance.now() - T); return v; });
+      // Quellen nur einmal ermitteln (Wattrio-Abfrage), danach aus dem Zwischenspeicher
+      const r = this._src || await timed("quellen", this._resolve());
+      if (!this._src) { this._src = r; this._renderLegend(); }
+      const hist = r.batteries.map((b) => b.entity);
+      // PV ändert sich im Sekundentakt: 5-Minuten-Mittel aus der Statistik statt tausender Rohwerte
+      const [P, hi, st, pvs] = await Promise.all([
+        timed("preise", this._loadPrices(r, t0, startIso)),
+        hist.length ? timed("akkus", hass.callWS({ type: "history/history_during_period", start_time: startIso, entity_ids: hist, minimal_response: true, no_attributes: true, significant_changes_only: false })) : {},
+        r.grid_import ? timed("netz", hass.callWS({ type: "recorder/statistics_during_period", start_time: startIso, statistic_ids: [r.grid_import], period: "hour", types: ["change", "state"] })) : {},
+        r.pv ? timed("pv", this._loadPv(r.pv, startIso)) : [],
       ]);
+      console.debug("wattrio-energy-graph: Ladezeiten (ms)", times, "gesamt", Math.round(performance.now() - T));
       P.sort((a, b) => a.t - b.t);
       // doppelte Zeitpunkte entfernen, Dauer je Preis
       const PU = P.filter((p, i) => i === 0 || p.t !== P[i - 1].t);
@@ -299,6 +304,7 @@ class WattrioEnergyGraphCard extends HTMLElement {
         series[id] = ((hi && hi[id]) || []).map((e) => [e.lu != null ? e.lu : Date.parse(e.last_updated) / 1000, parseFloat(e.s != null ? e.s : e.state)])
           .filter((x) => isFinite(x[0]));
       }
+      if (r.pv) series[r.pv] = pvs;
       const toSec = (x) => { const n = typeof x === "number" ? x : Date.parse(x); return n > 1e11 ? n / 1000 : n; };
       const BZ = ((st && st[r.grid_import]) || []).map((q) => ({ t: toSec(q.start), v: q.change != null ? Math.max(0, q.change) : null, state: q.state }))
         .filter((b) => b.v != null && b.t >= t0);
@@ -314,6 +320,28 @@ class WattrioEnergyGraphCard extends HTMLElement {
     }
     this._loading = false;
     this._draw();
+  }
+
+  // PV als 5-Minuten-Mittel (Mitte des Intervalls), am Ende der aktuelle Wert.
+  // Ohne Statistik (kein state_class) Rückfall auf den Verlauf.
+  async _loadPv(id, startIso) {
+    const hass = this._hass;
+    let out = [];
+    try {
+      const st = await hass.callWS({ type: "recorder/statistics_during_period", start_time: startIso, statistic_ids: [id], period: "5minute", types: ["mean"] });
+      out = ((st && st[id]) || []).map((q) => {
+        const s = typeof q.start === "number" ? q.start : Date.parse(q.start);
+        return [(s > 1e11 ? s / 1000 : s) + 150, q.mean];
+      }).filter((x) => isFinite(x[0]) && x[1] != null && isFinite(x[1]));
+    } catch (e) { /* ohne Statistik */ }
+    if (!out.length) {
+      const hi = await hass.callWS({ type: "history/history_during_period", start_time: startIso, entity_ids: [id], minimal_response: true, no_attributes: true });
+      return ((hi && hi[id]) || []).map((e) => [e.lu != null ? e.lu : Date.parse(e.last_updated) / 1000, parseFloat(e.s != null ? e.s : e.state)])
+        .filter((x) => isFinite(x[0]));
+    }
+    const cur = this._stateNum(id);
+    if (cur != null) out.push([Date.now() / 1000, cur]);
+    return out;
   }
 
   // Ersatz, wenn die Quelle keine Preisstufe liefert: Stundenmittel gegen gleitendes 24-h-Mittel, ±10 %
