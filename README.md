@@ -7,7 +7,7 @@ Eine Dashboard-Karte für Home Assistant. Sie zeigt in einem Grafen:
 - den Netzbezug je Stunde als hohle Balken mit Wert
 - die PV-Leistung als Fläche
 - die aktuellen Werte an der Jetzt-Linie
-- per Klick auf einen Balken: welche Verbraucher in dieser Stunde wie viel verbraucht haben
+- per Klick auf einen Balken: was in dieser Stunde gekauft wurde, was es ungefähr gekostet hat und wohin es ging
 
 Wie Wattrio Energiefluss zeigt der Graf beides, **Leistung** und **Energie**: PV als momentane Leistung (W/kW), Netzbezug und Verbraucher als Energie je Stunde (kWh). Beide teilen sich eine Skala, denn 1 kWh in einer Stunde entspricht im Mittel 1 kW.
 
@@ -21,9 +21,17 @@ Ist Wattrio Energiefluss installiert, übernimmt die Karte Akkus, PV-Leistung, N
 type: custom:wattrio-energy-graph-card
 ```
 
-## Verbraucher je Stunde
+## Eine Stunde im Detail
 
-Ein Klick auf einen Bezugsbalken öffnet eine Liste: welche Verbraucher in dieser Stunde wie viel Energie gebraucht haben, dazu Hausverbrauch, Netzbezug und „nicht erfasst“. Darunter steht getrennt, wie viel in die Akkus geladen wurde. Das zählt nicht zum Hausverbrauch. Mit Wattrio kommen die Verbraucher samt Namen und Unterverbrauchern automatisch. Ohne Wattrio trägt man ihre Energiezähler unter `consumers` ein. Die Zähler brauchen eine Langzeitstatistik (`state_class: total_increasing`).
+Ein Klick auf einen Bezugsbalken zeigt, was in dieser Stunde gekauft wurde:
+
+- **Gekauft**: Energie aus dem Netz und die ungefähren Kosten. Gerechnet wird in 5-Minuten-Schritten mit dem jeweils gültigen Preis; fehlen diese Werte, mit dem Stundenmittel.
+- **Wohin ging der Kauf**: ins Haus, in die Akkus (je Akku) und was sich nicht zuordnen lässt. Die Aufteilung kommt aus der Energiebilanz der Stunde: PV und Akkus decken das Haus zuerst, der Rest des Hauses kam aus dem Netz, der übrige Kauf ging in die Akkus.
+- **Verbrauch im Haus**: die Verbraucher mit ihrem echten Verbrauch, egal ob aus Netz, PV oder Akku, dazu „nicht erfasst“. Akkuladen zählt nicht zum Hausverbrauch.
+
+> **Hinweis zu den Kosten:** Die Euro-Beträge sind ungefähre Werte aus den Messungen in Home Assistant. Sie sind keine Abrechnung und nicht als Nachweis gegenüber dem Energieversorger geeignet.
+
+Mit Wattrio kommen Verbraucher, Hausverbrauch und Akkuleistung automatisch. Ohne Wattrio trägt man die Energiezähler der Verbraucher unter `consumers` ein. Die Zähler brauchen eine Langzeitstatistik (`state_class: total_increasing`).
 
 ## Ohne Wattrio
 

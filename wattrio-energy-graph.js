@@ -5,7 +5,7 @@
 // Mit Wattrio Energiefluss übernimmt die Karte Akkus, PV, Netzbezug und
 // Strompreis automatisch; ohne Wattrio trägt man die Sensoren selbst ein.
 
-const WEG_VERSION = "0.1.0";
+const WEG_VERSION = "0.2.0";
 const WEG_TAG = "wattrio-energy-graph-card";
 
 const WEG_THEMES = {
@@ -140,6 +140,9 @@ class WattrioEnergyGraphCard extends HTMLElement {
         .pop .sec { color:${T.ax2}; margin:8px 0 2px; border-top:1px solid ${T.grid}; padding-top:6px; }
         .pop .row b { text-align:right; font-weight:500; font-variant-numeric:tabular-nums; }
         .pop .note { color:${T.ax2}; margin-top:6px; }
+        .pop .ps.buy { color:${T.lbl}; font-size:13px; margin-bottom:4px; }
+        .pop .ps.buy b { font-weight:600; }
+        .pop .note.warn { margin:0 0 6px; font-size:11px; font-style:italic; }
       </style>
       <ha-card>
         <div class="head"><b></b><div class="legend"></div></div>
@@ -506,7 +509,7 @@ class WattrioEnergyGraphCard extends HTMLElement {
       if (p) h += `<div class="r"><i><span class="sw" style="background:${T[p.lv]}"></span>Preis (${WEG_LV_NAME[p.lv]})</i><b>${this._fmt(p.v, 1)} ct</b></div>`;
       src.batteries.forEach((bt, i) => { h += `<div class="r"><i><span class="sw ln" style="background:${T.bats[i % T.bats.length]}"></span>${this._esc(bt.name)}</i><b>${t > now ? "–" : this._fmt(at(SOC[i], t), 0) + " %"}</b></div>`; });
       if (src.grid_import) h += `<div class="r"><i><span class="sw" style="border:1.6px solid ${T.bar}"></span>Bezug ${b ? hhmm(b.t) + "–" + hhmm(b.t + 3600) : ""}</i><b>${b ? this._fmt(b.v, 2) + " kWh" : "–"}</b></div>`;
-      if (b && src.consumers.length) h += `<div class="t" style="margin:4px 0 0">Klick: Verbraucher dieser Stunde</div>`;
+      if (b && src.consumers.length) h += `<div class="t" style="margin:4px 0 0">Klick: Kauf und Verbraucher dieser Stunde</div>`;
       if (src.pv) { const v = at(PV, t); h += `<div class="r"><i><span class="sw" style="background:${T.pv}"></span>PV</i><b>${v == null ? "–" : this._fmt(v * 1000, 0) + " W"}</b></div>`; }
       tip.innerHTML = h; tip.style.display = "block";
       const tw = tip.offsetWidth; tip.style.left = (px + 16 + tw > rc.width ? px - 16 - tw : px + 16) + "px"; tip.style.top = Math.max(0, clientY - rc.top - 20) + "px";
@@ -517,7 +520,7 @@ class WattrioEnergyGraphCard extends HTMLElement {
     svg.addEventListener("mouseleave", hide); svg.addEventListener("touchend", hide);
   }
 
-  // ---------- Verbraucher einer Stunde ----------
+  // ---------- Eine Stunde im Detail: Kauf, Kosten, Verbraucher ----------
   async _openHour(b, xc, keep) {
     const src = this._src, hass = this._hass, host = this._chart;
     if (!src || !host) return;
@@ -542,47 +545,61 @@ class WattrioEnergyGraphCard extends HTMLElement {
     this._hourCache = this._hourCache || {};
     let res = this._hourCache[key];
     if (!res) {
-      if (!keep) { pop.innerHTML = head + `<div class="ps">Lade Verbraucher …</div>`; wire(); }
-      const ids = src.consumers.map((x) => x.entity).concat(src.home_energy ? [src.home_energy] : [], src.unmeasured ? [src.unmeasured] : []);
-      const pids = src.batteries.map((x) => x.power).filter(Boolean);
-      res = {};
-      if (pids.length) {
-        // Akkus: 5-Minuten-Mittel der Leistung (Laden positiv), nur der Ladeanteil zählt
-        try {
-          const st = await hass.callWS({ type: "recorder/statistics_during_period", start_time: new Date(b.t * 1000).toISOString(),
-            end_time: new Date((b.t + 3600) * 1000).toISOString(), statistic_ids: pids, period: "5minute", types: ["mean"] });
-          for (const id of pids) {
-            const u = hass.states[id]?.attributes.unit_of_measurement, f = u === "kW" ? 1 : 0.001;
-            res["bat:" + id] = ((st && st[id]) || []).reduce((a, q) => a + Math.max(0, q.mean || 0) * f / 12, 0);
-          }
-        } catch (e) { /* ohne Akkuzeilen */ }
-      }
-      if (ids.length) {
-        try {
-          const st = await hass.callWS({ type: "recorder/statistics_during_period", start_time: new Date(b.t * 1000).toISOString(),
-            end_time: new Date((b.t + 3600) * 1000).toISOString(), statistic_ids: ids, period: b.partial ? "5minute" : "hour", types: ["change"] });
-          for (const id of ids) res[id] = ((st && st[id]) || []).reduce((a, q) => a + Math.max(0, q.change || 0), 0);
-        } catch (e) { res.__err = (e && e.message) || String(e); }
-      }
+      if (!keep) { pop.innerHTML = head + `<div class="ps">Lade …</div>`; wire(); }
+      res = await this._hourData(b);
       this._hourCache[key] = res;
     }
     if (this._popHour !== b.t || !this._pop) return;
+    const T = this._T;
+    // --- Kauf ---
+    const buy = res.grid5 != null ? res.grid5 : b.v;
+    const P = (this._data && this._data.P) || [];
+    const priceAt = (t) => { for (const p of P) if (t >= p.t && t < p.t + p.d) return p.v; return null; };
+    let cost = null;
+    if (res.gridRows && res.gridRows.length) {
+      cost = 0;
+      for (const q of res.gridRows) { const pr = priceAt(q.t + 150); if (pr == null) { cost = null; break; } cost += q.v * pr / 100; }
+    }
+    if (cost == null) {
+      const ps = P.filter((p) => p.t >= b.t && p.t < b.t + 3600);
+      if (ps.length) cost = buy * ps.reduce((a, p) => a + p.v, 0) / ps.length / 100;
+    }
+    const cur = (hass.config && hass.config.currency) || "EUR";
+    const money = (v) => v.toLocaleString("de-DE", { style: "currency", currency: cur, minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    // --- Energiebilanz der Stunde: wohin ging der Kauf ---
+    const home = src.home_energy ? res[src.home_energy] : null;
+    const bats = src.batteries.map((x, i) => ({ name: x.name, ch: x.power ? res["chg:" + x.power] : null, dis: x.power ? res["dis:" + x.power] : null, c: T.bats[i % T.bats.length] }));
+    const charge = bats.reduce((a, x) => a + (x.ch || 0), 0), discharge = bats.reduce((a, x) => a + (x.dis || 0), 0);
+    const pv = res.pv != null ? res.pv : 0;
+    const hasBat = bats.some((x) => x.ch != null);
+    let toHouse = null, toBat = 0, unknown = buy;
+    if (home != null) {
+      // PV und Akku decken das Haus zuerst, der Rest des Hauses kam aus dem Netz
+      toHouse = Math.min(buy, Math.max(0, home - Math.min(pv, home) - discharge));
+      unknown = buy - toHouse;
+    }
+    if (hasBat) { toBat = Math.min(unknown, charge); unknown -= toBat; }
     const rows = src.consumers.map((x) => ({ ...x, v: res[x.entity] || 0 }));
     const tops = rows.filter((x) => !x.parent && x.v >= 0.005).sort((a, z) => z.v - a.v);
     const sumTop = tops.reduce((a, x) => a + x.v, 0);
-    const home = src.home_energy ? res[src.home_energy] : null;
-    let rest = src.unmeasured != null ? res[src.unmeasured] : home != null ? Math.max(0, home - sumTop) : null;
-    const T = this._T;
-    const bats = src.batteries.map((x, i) => ({ name: x.name, v: x.power ? res["bat:" + x.power] : null, c: T.bats[i % T.bats.length] }))
-      .filter((x) => x.v != null && x.v >= 0.005).sort((a, z) => z.v - a.v);
-    const max = Math.max(0.001, ...tops.map((x) => x.v), rest || 0, ...bats.map((x) => x.v));
+    const rest = src.unmeasured != null ? res[src.unmeasured] : home != null ? Math.max(0, home - sumTop) : null;
+    const max = Math.max(0.001, buy, home || 0, ...tops.map((x) => x.v), rest || 0);
     const line = (name, v, cls, color) => `<div class="row ${cls || ""}"><span title="${this._esc(name)}">${this._esc(name)}</span>` +
       `<i style="width:${Math.max(2, v / max * 100)}%${color ? ";background:" + color : ""}"></i><b>${this._fmt(v, 2)}</b></div>`;
-    let h = head + `<div class="ps">${home != null ? "Hausverbrauch " + this._fmt(home, 2) + " kWh · " : ""}Netzbezug ${this._fmt(b.v, 2)} kWh</div>`;
-    const anyBatPower = src.batteries.some((x) => x.power);
-    if (!anyBatPower && home != null && b.v - home >= 0.1) h += `<div class="note" style="margin:-4px 0 8px">Mehr bezogen als verbraucht: rund ${this._fmt(b.v - home, 2)} kWh gingen in die Akkus.</div>`;
+    let h = head + `<div class="ps buy">Gekauft <b>${this._fmt(buy, 2)} kWh</b>${cost != null ? ` · <b>≈ ${money(cost)}</b> (Ø ${this._fmt(buy > 0 ? cost * 100 / buy : 0, 1)} ct/kWh)` : ""}</div>`;
+    if (cost != null) h += `<div class="note warn">Ungefähre Werte aus den Messungen in Home Assistant. Keine Abrechnung und nicht als Nachweis gegenüber dem Energieversorger geeignet.</div>`;
     if (res.__err) h += `<div class="note">Fehler: ${this._esc(res.__err)}</div>`;
     else {
+      if (buy >= 0.005 && (toHouse != null || hasBat)) {
+        h += `<div class="sec">Wohin ging der Kauf (aus der Energiebilanz)</div>`;
+        if (toHouse != null && toHouse >= 0.005) h += line("ins Haus", toHouse);
+        if (toBat >= 0.005) {
+          h += line("in die Akkus", toBat);
+          bats.filter((x) => (x.ch || 0) >= 0.005).sort((a, z) => z.ch - a.ch).forEach((x) => { h += line(x.name, toBat * x.ch / charge, "child", x.c); });
+        }
+        if (unknown >= 0.005) h += line("nicht zuordenbar", unknown, "rest");
+      }
+      if (src.consumers.length || home != null) h += `<div class="sec">Verbrauch im Haus (aus Netz, PV und Akku)${home != null ? ": " + this._fmt(home, 2) + " kWh" : ""}</div>`;
       if (!src.consumers.length) h += `<div class="note">Keine Verbraucher hinterlegt. Mit Wattrio kommen sie automatisch, sonst unter „Verbraucher“ Energiezähler eintragen.</div>`;
       tops.forEach((x) => {
         h += line(x.name, x.v);
@@ -590,14 +607,46 @@ class WattrioEnergyGraphCard extends HTMLElement {
       });
       if (rest != null && rest >= 0.005) h += line("nicht erfasst", rest, "rest");
       if (src.consumers.length && !tops.length && !(rest >= 0.005)) h += `<div class="note">In dieser Stunde wurde im Haus nichts gemessen.</div>`;
-      // Akkus nur zur Info: Laden ist kein Hausverbrauch und zählt nicht mit
-      if (bats.length) {
-        h += `<div class="sec">In Akkus geladen (nicht im Hausverbrauch)</div>`;
-        bats.forEach((x) => { h += line(x.name, x.v, "bat", x.c); });
-      }
-      h += `<div class="note">Werte in kWh</div>`;
+      h += `<div class="note">Werte in kWh${pv >= 0.005 || discharge >= 0.005 ? ` · PV ${this._fmt(pv, 2)} · aus Akkus ${this._fmt(discharge, 2)}` : ""}</div>`;
     }
     pop.innerHTML = h; wire();
+  }
+
+  // Messwerte einer Stunde: Kauf in 5-Minuten-Schritten (für die Kosten), PV und Akkus als
+  // 5-Minuten-Mittel der Leistung, Verbraucher als Zählerzuwachs
+  async _hourData(b) {
+    const src = this._src, hass = this._hass;
+    const res = {};
+    const range = { start_time: new Date(b.t * 1000).toISOString(), end_time: new Date((b.t + 3600) * 1000).toISOString() };
+    const toSec = (x) => { const n = typeof x === "number" ? x : Date.parse(x); return n > 1e11 ? n / 1000 : n; };
+    const kwf = (id) => (hass.states[id]?.attributes.unit_of_measurement === "kW" ? 1 : 0.001);
+    const pids = src.batteries.map((x) => x.power).filter(Boolean);
+    const fids = pids.concat(src.pv ? [src.pv] : [], src.grid_import ? [src.grid_import] : []);
+    if (fids.length) {
+      try {
+        const st = await hass.callWS({ type: "recorder/statistics_during_period", ...range, statistic_ids: fids, period: "5minute", types: ["mean", "change"] });
+        for (const id of pids) {
+          const r = (st && st[id]) || [];
+          if (!r.length) continue;
+          res["chg:" + id] = r.reduce((a, q) => a + Math.max(0, q.mean || 0) * kwf(id) / 12, 0);
+          res["dis:" + id] = r.reduce((a, q) => a + Math.max(0, -(q.mean || 0)) * kwf(id) / 12, 0);
+        }
+        if (src.pv && st && st[src.pv] && st[src.pv].length) res.pv = st[src.pv].reduce((a, q) => a + Math.max(0, q.mean || 0) * kwf(src.pv) / 12, 0);
+        const g = src.grid_import && st && st[src.grid_import];
+        if (g && g.length) {
+          res.gridRows = g.map((q) => ({ t: toSec(q.start), v: Math.max(0, q.change || 0) }));
+          res.grid5 = res.gridRows.reduce((a, q) => a + q.v, 0);
+        }
+      } catch (e) { /* ohne 5-Minuten-Werte: Stundenwert und Stundenmittel des Preises */ }
+    }
+    const ids = src.consumers.map((x) => x.entity).concat(src.home_energy ? [src.home_energy] : [], src.unmeasured ? [src.unmeasured] : []);
+    if (ids.length) {
+      try {
+        const st = await hass.callWS({ type: "recorder/statistics_during_period", ...range, statistic_ids: ids, period: b.partial ? "5minute" : "hour", types: ["change"] });
+        for (const id of ids) res[id] = ((st && st[id]) || []).reduce((a, q) => a + Math.max(0, q.change || 0), 0);
+      } catch (e) { res.__err = (e && e.message) || String(e); }
+    }
+    return res;
   }
 
   _closeHour() { if (this._pop) { this._pop.remove(); this._pop = null; } this._popHour = null; }
