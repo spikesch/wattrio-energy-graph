@@ -5,7 +5,7 @@
 // Mit Wattrio Energiefluss übernimmt die Karte Akkus, PV, Netzbezug und
 // Strompreis automatisch; ohne Wattrio trägt man die Sensoren selbst ein.
 
-const WEG_VERSION = "0.2.1";
+const WEG_VERSION = "0.2.2";
 const WEG_TAG = "wattrio-energy-graph-card";
 
 const WEG_THEMES = {
@@ -109,6 +109,13 @@ class WattrioEnergyGraphCard extends HTMLElement {
                   padding:14px 14px 8px; color:${T.title}; overflow:visible; }
         .head { display:flex; justify-content:space-between; align-items:center; gap:10px; margin:0 4px 6px; flex-wrap:wrap; }
         .head b { font-weight:500; font-size:16px; }
+        /* Farbwelt Wattrio: Titel in Glasbuchstaben wie der Wattrio-Schriftzug,
+           mit der Kartenbreite wachsend wie dort */
+        ha-card { container-type:inline-size; }
+        .head b.glass { font-weight:700; font-size:clamp(17px, 2.45cqw, 36px); letter-spacing:.08em; line-height:1.15; opacity:.5;
+          background:linear-gradient(180deg, rgba(255,255,255,.95) 0%, rgba(216,239,255,.55) 45%, rgba(168,212,255,.3) 55%, rgba(207,234,255,.6) 100%);
+          -webkit-background-clip:text; background-clip:text; color:transparent;
+          -webkit-text-stroke:.5px rgba(207,234,255,.5); filter:drop-shadow(0 1px 1.5px rgba(0,6,15,.75)); }
         .legend { display:flex; gap:12px; flex-wrap:wrap; color:${T.ax2}; font-size:12px; }
         .legend span { display:inline-flex; align-items:center; gap:5px; }
         .sw { width:10px; height:10px; border-radius:2px; display:inline-block; box-sizing:border-box; }
@@ -145,7 +152,7 @@ class WattrioEnergyGraphCard extends HTMLElement {
         .pop .note.warn { margin:0 0 6px; font-size:11px; font-style:italic; }
       </style>
       <ha-card>
-        <div class="head"><b></b><div class="legend"></div></div>
+        <div class="head"><b${this._cfg.theme === "neon" ? "" : ' class="glass"'}></b><div class="legend"></div></div>
         <div class="chart"><div class="msg">Lade Daten …</div></div>
       </ha-card>`;
     this.shadowRoot.querySelector(".head b").textContent = this._cfg.title || "";

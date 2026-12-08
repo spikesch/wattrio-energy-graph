@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.2 – 2026-12-08
+
+**Deutsch**
+- Farbwelt `wattrio`: Der Titel steht in Glasbuchstaben wie der Wattrio-Schriftzug und wächst mit der Kartenbreite
+- Wattrio Energiefluss ab 0.8.2 zeigt die Karte auf seiner eigenen Seite unter dem Energiefluss, sobald sie als Dashboard-Ressource installiert ist
+
+**English**
+- Theme `wattrio`: the title is set in glass letters like the Wattrio wordmark and grows with the card's width
+- Wattrio Energiefluss 0.8.2 and later shows the card on its own page below the energy flow once it is installed as a dashboard resource
+
 ## 0.2.1 – 2026-12-08
 
 **Deutsch**
