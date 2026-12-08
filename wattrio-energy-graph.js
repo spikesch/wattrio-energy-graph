@@ -137,6 +137,7 @@ class WattrioEnergyGraphCard extends HTMLElement {
         .pop .row span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
         .pop .row i { display:block; height:6px; border-radius:3px; background:${T.bar}; opacity:.85; }
         .pop .row.rest i { background:${T.ax}; }
+        .pop .sec { color:${T.ax2}; margin:8px 0 2px; border-top:1px solid ${T.grid}; padding-top:6px; }
         .pop .row b { text-align:right; font-weight:500; font-variant-numeric:tabular-nums; }
         .pop .note { color:${T.ax2}; margin-top:6px; }
       </style>
@@ -174,7 +175,7 @@ class WattrioEnergyGraphCard extends HTMLElement {
         if (c.wattrio_entry_id) msg.entry_id = c.wattrio_entry_id;
         const inst = (await hass.callWS(msg)).instance || {};
         r.wattrio = inst.title || "Wattrio";
-        r.batteries = (inst.batteries || []).filter((b) => b.soc).map((b) => ({ entity: b.soc, name: b.name }));
+        r.batteries = (inst.batteries || []).filter((b) => b.soc).map((b) => ({ entity: b.soc, name: b.name, power: b.power || null }));
         r.pv = (inst.entities && inst.entities.solar_power) || null;
         r.grid_import = (inst.grid && inst.grid.import_today) || null;
         r.price_entity = (inst.grid && inst.grid.price) || null;
@@ -543,7 +544,19 @@ class WattrioEnergyGraphCard extends HTMLElement {
     if (!res) {
       if (!keep) { pop.innerHTML = head + `<div class="ps">Lade Verbraucher …</div>`; wire(); }
       const ids = src.consumers.map((x) => x.entity).concat(src.home_energy ? [src.home_energy] : [], src.unmeasured ? [src.unmeasured] : []);
+      const pids = src.batteries.map((x) => x.power).filter(Boolean);
       res = {};
+      if (pids.length) {
+        // Akkus: 5-Minuten-Mittel der Leistung (Laden positiv), nur der Ladeanteil zählt
+        try {
+          const st = await hass.callWS({ type: "recorder/statistics_during_period", start_time: new Date(b.t * 1000).toISOString(),
+            end_time: new Date((b.t + 3600) * 1000).toISOString(), statistic_ids: pids, period: "5minute", types: ["mean"] });
+          for (const id of pids) {
+            const u = hass.states[id]?.attributes.unit_of_measurement, f = u === "kW" ? 1 : 0.001;
+            res["bat:" + id] = ((st && st[id]) || []).reduce((a, q) => a + Math.max(0, q.mean || 0) * f / 12, 0);
+          }
+        } catch (e) { /* ohne Akkuzeilen */ }
+      }
       if (ids.length) {
         try {
           const st = await hass.callWS({ type: "recorder/statistics_during_period", start_time: new Date(b.t * 1000).toISOString(),
@@ -559,19 +572,29 @@ class WattrioEnergyGraphCard extends HTMLElement {
     const sumTop = tops.reduce((a, x) => a + x.v, 0);
     const home = src.home_energy ? res[src.home_energy] : null;
     let rest = src.unmeasured != null ? res[src.unmeasured] : home != null ? Math.max(0, home - sumTop) : null;
-    const max = Math.max(0.001, ...tops.map((x) => x.v), rest || 0);
-    const line = (name, v, cls) => `<div class="row ${cls || ""}"><span title="${this._esc(name)}">${this._esc(name)}</span><i style="width:${Math.max(2, v / max * 100)}%"></i><b>${this._fmt(v, 2)}</b></div>`;
+    const T = this._T;
+    const bats = src.batteries.map((x, i) => ({ name: x.name, v: x.power ? res["bat:" + x.power] : null, c: T.bats[i % T.bats.length] }))
+      .filter((x) => x.v != null && x.v >= 0.005).sort((a, z) => z.v - a.v);
+    const max = Math.max(0.001, ...tops.map((x) => x.v), rest || 0, ...bats.map((x) => x.v));
+    const line = (name, v, cls, color) => `<div class="row ${cls || ""}"><span title="${this._esc(name)}">${this._esc(name)}</span>` +
+      `<i style="width:${Math.max(2, v / max * 100)}%${color ? ";background:" + color : ""}"></i><b>${this._fmt(v, 2)}</b></div>`;
     let h = head + `<div class="ps">${home != null ? "Hausverbrauch " + this._fmt(home, 2) + " kWh · " : ""}Netzbezug ${this._fmt(b.v, 2)} kWh</div>`;
-    if (home != null && b.v - home >= 0.1) h += `<div class="note" style="margin:-4px 0 8px">Mehr bezogen als verbraucht: rund ${this._fmt(b.v - home, 2)} kWh gingen in die Akkus.</div>`;
+    const anyBatPower = src.batteries.some((x) => x.power);
+    if (!anyBatPower && home != null && b.v - home >= 0.1) h += `<div class="note" style="margin:-4px 0 8px">Mehr bezogen als verbraucht: rund ${this._fmt(b.v - home, 2)} kWh gingen in die Akkus.</div>`;
     if (res.__err) h += `<div class="note">Fehler: ${this._esc(res.__err)}</div>`;
-    else if (!src.consumers.length) h += `<div class="note">Keine Verbraucher hinterlegt. Mit Wattrio kommen sie automatisch, sonst unter „Verbraucher“ Energiezähler eintragen.</div>`;
     else {
+      if (!src.consumers.length) h += `<div class="note">Keine Verbraucher hinterlegt. Mit Wattrio kommen sie automatisch, sonst unter „Verbraucher“ Energiezähler eintragen.</div>`;
       tops.forEach((x) => {
         h += line(x.name, x.v);
         rows.filter((ch) => ch.parent === x.entity && ch.v >= 0.005).sort((a, z) => z.v - a.v).forEach((ch) => { h += line(ch.name, ch.v, "child"); });
       });
       if (rest != null && rest >= 0.005) h += line("nicht erfasst", rest, "rest");
-      if (!tops.length && !(rest >= 0.005)) h += `<div class="note">In dieser Stunde wurde nichts gemessen.</div>`;
+      if (src.consumers.length && !tops.length && !(rest >= 0.005)) h += `<div class="note">In dieser Stunde wurde im Haus nichts gemessen.</div>`;
+      // Akkus nur zur Info: Laden ist kein Hausverbrauch und zählt nicht mit
+      if (bats.length) {
+        h += `<div class="sec">In Akkus geladen (nicht im Hausverbrauch)</div>`;
+        bats.forEach((x) => { h += line(x.name, x.v, "bat", x.c); });
+      }
       h += `<div class="note">Werte in kWh</div>`;
     }
     pop.innerHTML = h; wire();

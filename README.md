@@ -23,7 +23,7 @@ type: custom:wattrio-energy-graph-card
 
 ## Verbraucher je Stunde
 
-Ein Klick auf einen Bezugsbalken öffnet eine Liste: welche Verbraucher in dieser Stunde wie viel Energie gebraucht haben, dazu Hausverbrauch, Netzbezug und „nicht erfasst“. Mit Wattrio kommen die Verbraucher samt Namen und Unterverbrauchern automatisch. Ohne Wattrio trägt man ihre Energiezähler unter `consumers` ein. Die Zähler brauchen eine Langzeitstatistik (`state_class: total_increasing`).
+Ein Klick auf einen Bezugsbalken öffnet eine Liste: welche Verbraucher in dieser Stunde wie viel Energie gebraucht haben, dazu Hausverbrauch, Netzbezug und „nicht erfasst“. Darunter steht getrennt, wie viel in die Akkus geladen wurde. Das zählt nicht zum Hausverbrauch. Mit Wattrio kommen die Verbraucher samt Namen und Unterverbrauchern automatisch. Ohne Wattrio trägt man ihre Energiezähler unter `consumers` ein. Die Zähler brauchen eine Langzeitstatistik (`state_class: total_increasing`).
 
 ## Ohne Wattrio
 
@@ -51,7 +51,7 @@ price_entity: sensor.strompreis   # optional, siehe Preisquellen
 | `height` | `340` | Höhe des Grafen in Pixeln |
 | `wattrio` | `true` | Werte von Wattrio übernehmen |
 | `wattrio_entry_id` | erste Instanz | bestimmte Wattrio-Instanz |
-| `batteries` | von Wattrio | Ladestand-Sensoren, als Text oder `{entity, name}` |
+| `batteries` | von Wattrio | Ladestand-Sensoren, als Text oder `{entity, name, power}`; `power` = Akkuleistung, Laden positiv (für die Akkuzeilen beim Klick) |
 | `names` | – | eigene Namen, z. B. `{sensor.xyz_soc: SENEC}` |
 | `pv` | von Wattrio | PV-Leistung |
 | `grid_import` | von Wattrio | Bezugszähler in kWh |
