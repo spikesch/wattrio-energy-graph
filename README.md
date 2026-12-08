@@ -1,5 +1,9 @@
 # Wattrio Energy Graph
 
+[![HACS](https://img.shields.io/badge/HACS-Dashboard-41BDF5.svg)](https://hacs.xyz) [![Release](https://img.shields.io/github/v/release/spikesch/wattrio-energy-graph)](https://github.com/spikesch/wattrio-energy-graph/releases)
+
+![Wattrio Energy Graph](docs/graph-wattrio.png)
+
 Eine Dashboard-Karte für Home Assistant. Sie zeigt in einem Grafen:
 
 - den dynamischen Strompreis als Treppenfläche, eingefärbt nach Preisstufe (niedrig, normal, hoch)
@@ -20,6 +24,10 @@ Ist Wattrio Energiefluss installiert, übernimmt die Karte Akkus, PV-Leistung, N
 ```yaml
 type: custom:wattrio-energy-graph-card
 ```
+
+Ab Wattrio Energiefluss 0.8.2 erscheint der Graf außerdem von selbst auf der Wattrio-Seite in der Seitenleiste, unter dem Energiefluss. Dafür muss nichts eingetragen werden.
+
+![Wattrio-Seite mit Energiefluss und Energy Graph](docs/wattrio-page.png)
 
 ## Eine Stunde im Detail
 
@@ -49,7 +57,13 @@ grid_import: sensor.netzbezug     # Zählerstand in kWh mit Langzeitstatistik
 price_entity: sensor.strompreis   # optional, siehe Preisquellen
 ```
 
+Mit `theme: neon` gibt es die Karte auch in Ampelfarben mit Neon-Balken:
+
+![Farbwelt Neon](docs/graph-neon.png)
+
 ## Optionen
+
+Die Optionen ändert man über „Dashboard bearbeiten“ im Karteneditor oder in YAML. Das dürfen in Home Assistant nur Administratoren; in der Karte selbst lässt sich nichts verstellen.
 
 | Option | Standard | Bedeutung |
 |---|---|---|
@@ -57,6 +71,7 @@ price_entity: sensor.strompreis   # optional, siehe Preisquellen
 | `title` | `Energie & Preise` | Überschrift |
 | `hours_back` | `24` | Stunden Vergangenheit |
 | `height` | `340` | Höhe des Grafen in Pixeln |
+| `refresh_minutes` | `5` | Daten alle so viele Minuten neu laden |
 | `wattrio` | `true` | Werte von Wattrio übernehmen |
 | `wattrio_entry_id` | erste Instanz | bestimmte Wattrio-Instanz |
 | `batteries` | von Wattrio | Ladestand-Sensoren, als Text oder `{entity, name, power}`; `power` = Akkuleistung, Laden positiv (für die Akkuzeilen beim Klick) |
@@ -79,7 +94,11 @@ Liefert die Quelle keine Preisstufe, rechnet die Karte sie selbst: Stundenmittel
 
 ## Installation
 
-Über HACS als benutzerdefiniertes Repository (Typ „Dashboard“) oder von Hand: `wattrio-energy-graph.js` nach `/config/www/` kopieren und als Ressource `/local/wattrio-energy-graph.js` (JavaScript-Modul) eintragen.
+**HACS:** HACS öffnen, nach „Wattrio Energy Graph“ suchen und herunterladen. Solange die Karte noch nicht im HACS-Standardverzeichnis steht: oben rechts ⋮ → *Benutzerdefinierte Repositories* → `https://github.com/spikesch/wattrio-energy-graph`, Typ *Dashboard*. HACS trägt die Ressource selbst ein.
+
+**Von Hand:** `wattrio-energy-graph.js` aus dem neuesten Release nach `/config/www/` kopieren und unter *Einstellungen → Dashboards → ⋮ → Ressourcen* als `/local/wattrio-energy-graph.js` (JavaScript-Modul) eintragen.
+
+Die Beispielbilder zeigen erfundene Daten.
 
 ## Lizenz
 
@@ -89,4 +108,8 @@ GPL-3.0-or-later mit einer zusätzlichen Bedingung nach Abschnitt 7 b, siehe [LI
 
 ## English
 
-A Home Assistant dashboard card that shows dynamic electricity prices (coloured by price level), battery state of charge, hourly grid import (hollow bars) and PV power in one graph, with current values at the "now" line. It is an optional companion to Wattrio Energiefluss: with Wattrio installed it picks up batteries, PV, grid import and the price sensor automatically; without it, set the sensors in the card editor. Price sources: Tibber Prices (with levels), Tibber core, Nordpool, or any price sensor's history.
+A Home Assistant dashboard card that shows dynamic electricity prices (coloured by price level), battery state of charge, hourly grid import (hollow bars) and PV power in one graph, with current values at the "now" line. Clicking an import bar shows what was bought in that hour, its approximate cost and where it went (house, batteries); the amounts are estimates from Home Assistant's measurements, not a bill.
+
+It is an optional companion to [Wattrio Energiefluss](https://github.com/spikesch/energiefluss): with Wattrio installed it picks up batteries, PV, grid import and the price sensor automatically, and from Wattrio 0.8.2 on it also appears on the Wattrio sidebar page below the energy flow. Without Wattrio, set the sensors in the card editor (`batteries`, `pv`, `grid_import`, `price_entity`, `consumers`). Price sources: Tibber Prices (with levels), Tibber core, Nordpool, or any price sensor's history. Themes: `wattrio` (navy glass) and `neon`.
+
+Install through HACS (category *Dashboard*) or copy `wattrio-energy-graph.js` to `/config/www/` and add it as a JavaScript module resource. Only Home Assistant administrators can change the card's options (dashboard edit mode). The screenshots show made-up data.

@@ -5,13 +5,13 @@
 // Mit Wattrio Energiefluss übernimmt die Karte Akkus, PV, Netzbezug und
 // Strompreis automatisch; ohne Wattrio trägt man die Sensoren selbst ein.
 
-const WEG_VERSION = "0.2.2";
+const WEG_VERSION = "0.2.3";
 const WEG_TAG = "wattrio-energy-graph-card";
 
 const WEG_THEMES = {
   wattrio: {
     low: "#3ee08f", mid: "#7f9bb8", high: "#ff6a3d",
-    bats: ["#e8f4ff", "#ff6b9d", "#8f7dff", "#4dd0e1"],
+    bats: ["#e8f4ff", "#ff6b9d", "#8f7dff", "#4dd0e1", "#ffa94d"],
     bar: "#4db2ff", pv: "#ffd43b", now: "#cfeaff",
     surf: "#0b2a47", lbl: "#eaf6ff", ax: "rgba(214,236,255,.62)", ax2: "rgba(214,236,255,.75)",
     grid: "rgba(214,236,255,.08)", hatch: "rgba(214,236,255,.10)",
@@ -24,7 +24,7 @@ const WEG_THEMES = {
   },
   neon: {
     low: "#2ecc71", mid: "#f1c40f", high: "#e74c3c",
-    bats: ["#38a3ec", "#e0559a", "#9b6cf0", "#4dd0e1"],
+    bats: ["#38a3ec", "#e0559a", "#9b6cf0", "#4dd0e1", "#ff9f43"],
     bar: "#d7ff1f", pv: "#ffffff", now: "#b06ad0",
     surf: "#1c1c1e", lbl: "#e6e6e6", ax: "#8a8e93", ax2: "#a3a6aa",
     grid: "rgba(255,255,255,.07)", hatch: "rgba(255,255,255,.10)",
@@ -493,7 +493,8 @@ class WattrioEnergyGraphCard extends HTMLElement {
       const h = hourOf(t);
       if (h === 0) {
         this._el("line", { x1: X(t), x2: X(t), y1: y0, y2: y1, stroke: T.grid, "stroke-width": 1.5, "stroke-dasharray": "2 3" }, g);
-        this._txt(g, X(t) + 4, y0 + 11, dayName(t), { class: "ax", fill: T.ax2 });
+        // Tagesname nur, wenn rechts davon noch Platz ist (sonst trifft er die Prozent-Achse)
+        if (X(t) + 70 <= x1) this._txt(g, X(t) + 4, y0 + 11, dayName(t), { class: "ax", fill: T.ax2 });
       }
       if (h % every === 0) this._txt(g, X(t), y1 + 15, String(h).padStart(2, "0"), { class: "ax", "text-anchor": "middle" });
     }

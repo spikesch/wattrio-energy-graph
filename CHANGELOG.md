@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.3 – 2026-12-08
+
+**Deutsch**
+- Fünf Akkus mit fünf eigenen Farben (neu: Orange), keine Farbe wiederholt sich mehr
+- Der Tagesname am rechten Rand entfällt, wenn er die Prozent-Achse treffen würde
+- Bilder in der README (erfundene Beispieldaten), HACS-Prüfung als GitHub Action
+
+**English**
+- Five batteries get five colours of their own (new: orange), no colour repeats
+- The day name at the right edge is left out when it would hit the percent axis
+- Screenshots in the README (made-up data), HACS validation as a GitHub Action
+
 ## 0.2.2 – 2026-12-08
 
 **Deutsch**
