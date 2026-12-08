@@ -1,0 +1,6 @@
+{
+  "name": "Wattrio Energy Graph",
+  "filename": "wattrio-energy-graph.js",
+  "render_readme": true,
+  "homeassistant": "2024.11.0"
+}
