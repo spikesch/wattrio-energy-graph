@@ -5,7 +5,7 @@
 // Mit Wattrio Energiefluss übernimmt die Karte Akkus, PV, Netzbezug und
 // Strompreis automatisch; ohne Wattrio trägt man die Sensoren selbst ein.
 
-const WEG_VERSION = "0.2.8";
+const WEG_VERSION = "0.2.9";
 const WEG_TAG = "wattrio-energy-graph-card";
 
 const WEG_THEMES = {
@@ -96,8 +96,11 @@ class WattrioEnergyGraphCard extends HTMLElement {
     clearInterval(this._timer);
     this._timer = setInterval(() => this._load(), (this._cfg?.refresh_minutes || 5) * 60000);
     if (this._hass && this._cfg && !this._loading && this._data) this._load();
+    // Tippen außerhalb des Grafen blendet angetippte Werte wieder aus (auf dem Handy gibt es kein Verlassen mit der Maus)
+    if (!this._outside) this._outside = (ev) => { if (this._svg && this._hideTip && !ev.composedPath().includes(this._svg)) this._hideTip(); };
+    window.addEventListener("click", this._outside, true);
   }
-  disconnectedCallback() { clearInterval(this._timer); this._ro?.disconnect(); }
+  disconnectedCallback() { clearInterval(this._timer); this._ro?.disconnect(); window.removeEventListener("click", this._outside, true); }
 
   _build() {
     const T = this._T;
@@ -628,16 +631,20 @@ class WattrioEnergyGraphCard extends HTMLElement {
     });
 
     svg.appendChild(hits);
-    // Klick oder Tippen irgendwo in die Spalte einer Stunde öffnet ihre Details (auf dem Handy sind die Balken nur wenige Pixel breit)
+    // Klick oder Tippen unten im Balkenbereich (ganze Stundenspalte, auf dem Handy sind die Balken nur wenige Pixel breit)
+    // öffnet die Details der Stunde; weiter oben zeigt er nur die Werte wie beim Darüberfahren mit der Maus
+    const barTop = y1 - (y1 - y0) * 0.3 - 24;
     const barAt = (px) => { const t = t0 + (px - x0) / (x1 - x0) * (t1 - t0); return BZx.find((q) => q.v >= 0.1 && q.t + 3600 > t0 && t >= q.t && t < q.t + 3600); };
     svg.addEventListener("click", (e) => {
       const rc = svg.getBoundingClientRect(), px = e.clientX - rc.left, py = e.clientY - rc.top;
       if (px < x0 || px > x1 || py < y0 - 12 || py > y1 + 20) return;
-      const b = barAt(px);
-      if (!b) return;
       e.stopPropagation();
-      this._openHour(b, X(b.t + 1800));
+      const b = py >= barTop ? barAt(px) : null;
+      if (b) { hide(); this._openHour(b, X(b.t + 1800)); return; }
+      this._closeHour();
+      move(e.clientX, e.clientY);
     });
+    this._svg = svg;
     if (this._pop && this._popHour != null) { const b = BZx.find((q) => q.t === this._popHour); if (b) this._openHour(b, X(b.t + 1800), true); }
 
     // Tooltip
@@ -649,18 +656,19 @@ class WattrioEnergyGraphCard extends HTMLElement {
       if (px < x0 || px > x1) { hide(); return; }
       const t = t0 + (px - x0) / (x1 - x0) * (t1 - t0), p = priceAt(t), b = BZx.find((q) => t >= q.t && t < q.t + 3600);
       cross.setAttribute("x1", px); cross.setAttribute("x2", px); cross.setAttribute("visibility", "visible");
-      svg.style.cursor = b && b.v >= 0.1 ? "pointer" : "";
+      svg.style.cursor = b && b.v >= 0.1 && clientY - rc.top >= barTop ? "pointer" : "";
       const inBest = best.some((q) => t >= q.a && t < q.b);
       let h = `<div class="t">${dayName(t)} · ${hhmm(Math.floor(t / 900) * 900)}${inBest ? ` · <span style="color:${T.low}">billigste Zeit</span>` : ""}</div>`;
       if (p) h += `<div class="r"><i><span class="sw" style="background:${T[p.lv]}"></span>Preis (${WEG_LV_NAME[p.lv]})</i><b>${this._fmt(p.v, 1)} ct</b></div>`;
       src.batteries.forEach((bt, i) => { h += `<div class="r"><i><span class="sw ln" style="background:${T.bats[i % T.bats.length]}"></span>${this._esc(bt.name)}</i><b>${t > now ? "–" : this._fmt(at(SOC[i], t), 0) + " %"}</b></div>`; });
       if (src.grid_import) h += `<div class="r"><i><span class="sw" style="border:1.6px solid ${T.bar}"></span>Bezug ${b ? hhmm(b.t) + "–" + hhmm(b.t + 3600) : ""}</i><b>${b ? this._fmt(b.v, 2) + " kWh" : "–"}</b></div>`;
-      if (b && src.consumers.length) h += `<div class="t" style="margin:4px 0 0">Klick oder Tippen: Kauf und Verbraucher dieser Stunde</div>`;
+      if (b && src.consumers.length) h += `<div class="t" style="margin:4px 0 0">Klick oder Tippen unten auf den Balken: Kauf und Verbraucher dieser Stunde</div>`;
       if (src.pv) { const v = at(PV, t); h += `<div class="r"><i><span class="sw" style="background:${T.pv}"></span>PV</i><b>${v == null ? "–" : this._fmt(v * 1000, 0) + " W"}</b></div>`; }
       tip.innerHTML = h; tip.style.display = "block";
-      const tw = tip.offsetWidth; tip.style.left = (px + 16 + tw > rc.width ? px - 16 - tw : px + 16) + "px"; tip.style.top = Math.max(0, clientY - rc.top - 20) + "px";
+      const tw = tip.offsetWidth; tip.style.left = (px + 16 + tw > rc.width ? px - 16 - tw : px + 16) + "px"; tip.style.top = Math.max(0, Math.min(clientY - rc.top - 20, rc.height - tip.offsetHeight)) + "px";
     };
     const hide = () => { tip.style.display = "none"; cross.setAttribute("visibility", "hidden"); };
+    this._hideTip = hide;
     svg.addEventListener("mousemove", (e) => move(e.clientX, e.clientY));
     svg.addEventListener("touchmove", (e) => { const q = e.touches[0]; if (q) move(q.clientX, q.clientY); }, { passive: true });
     svg.addEventListener("mouseleave", hide); svg.addEventListener("touchend", hide);

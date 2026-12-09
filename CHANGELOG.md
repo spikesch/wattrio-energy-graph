@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.9 – 2026-12-09
+
+**Deutsch**
+- Tippen unten auf die Balken (auch daneben in derselben Stunde) öffnet Kauf und Verbraucher der Stunde; weiter oben zeigt es nur die Werte wie beim Darüberfahren mit der Maus
+- Tippen außerhalb des Grafen blendet diese Werte wieder aus; das Wertefenster bleibt innerhalb des Grafen
+
+**English**
+- Tapping low on the bars (anywhere in that hour) opens the hour's purchase and consumers; higher up it only shows the values as on mouse hover
+- Tapping outside the graph hides those values again; the value box stays inside the graph
+
 ## 0.2.8 – 2026-12-09
 
 **Deutsch**
