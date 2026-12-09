@@ -7,12 +7,13 @@
 Eine Dashboard-Karte für Home Assistant. Sie zeigt in einem Grafen:
 
 - den dynamischen Strompreis als Treppenfläche, eingefärbt nach Preisstufe (niedrig, normal, hoch)
+- die billigste Zeit (beste Preisperiode von Tibber Prices) als grünes Band
 - den Ladestand mehrerer Akkus als Linien
 - den Netzbezug je Stunde als hohle Balken mit Wert
 - die PV-Leistung als Fläche
 - die aktuellen Werte an der Jetzt-Linie
 - mit ‹ und › neben dem Titel tageweise zurückblättern, „heute“ springt zurück zur aktuellen Ansicht
-- per Klick auf einen Balken: was in dieser Stunde gekauft wurde, was es ungefähr gekostet hat und wohin es ging
+- per Klick oder Tippen in die Spalte einer Stunde: was in dieser Stunde gekauft wurde, was es ungefähr gekostet hat und wohin es ging
 
 Wie Wattrio Energiefluss zeigt der Graf beides, **Leistung** und **Energie**: PV als momentane Leistung (W/kW), Netzbezug und Verbraucher als Energie je Stunde (kWh). Beide teilen sich eine Skala, denn 1 kWh in einer Stunde entspricht im Mittel 1 kW.
 
@@ -32,7 +33,7 @@ Ab Wattrio Energiefluss 0.8.2 erscheint der Graf außerdem von selbst auf der Wa
 
 ## Eine Stunde im Detail
 
-Ein Klick auf einen Bezugsbalken zeigt, was in dieser Stunde gekauft wurde:
+Ein Klick (auf dem Handy: Tippen) in die Spalte einer Stunde zeigt, was in dieser Stunde gekauft wurde:
 
 - **Gekauft**: Energie aus dem Netz und die ungefähren Kosten. Gerechnet wird in 5-Minuten-Schritten mit dem jeweils gültigen Preis; fehlen diese Werte, mit dem Stundenmittel.
 - **Wohin ging der Kauf**: ins Haus, in die Akkus (je Akku) und was sich nicht zuordnen lässt. Die Aufteilung kommt aus der Energiebilanz der Stunde: PV und Akkus decken das Haus zuerst, der Rest des Hauses kam aus dem Netz, der übrige Kauf ging in die Akkus.
@@ -111,7 +112,7 @@ GPL-3.0-or-later mit einer zusätzlichen Bedingung nach Abschnitt 7 b, siehe [LI
 
 ## English
 
-A Home Assistant dashboard card that shows dynamic electricity prices (coloured by price level), battery state of charge, hourly grid import (hollow bars) and PV power in one graph, with current values at the "now" line. The ‹ and › buttons next to the title page back day by day; "heute" returns to the live view. Clicking an import bar shows what was bought in that hour, its approximate cost and where it went (house, batteries); the amounts are estimates from Home Assistant's measurements, not a bill.
+A Home Assistant dashboard card that shows dynamic electricity prices (coloured by price level), battery state of charge, hourly grid import (hollow bars) and PV power in one graph, with current values at the "now" line. With Tibber Prices the cheapest time (best price period) is marked as a green band. The ‹ and › buttons next to the title page back day by day; "heute" returns to the live view. Clicking or tapping an hour's column shows what was bought in that hour, its approximate cost and where it went (house, batteries); the amounts are estimates from Home Assistant's measurements, not a bill.
 
 It is an optional companion to [Wattrio Energiefluss](https://github.com/spikesch/energiefluss): with Wattrio installed it picks up batteries, PV, grid import and the price sensor automatically, and from Wattrio 0.8.2 on it also appears on the Wattrio sidebar page below the energy flow. Without Wattrio, set the sensors in the card editor (`batteries`, `pv`, `grid_import`, `price_entity`, `consumers`). Price sources: Tibber Prices (with levels), Tibber core, Nordpool, or any price sensor's history. Themes: `wattrio` (navy glass) and `neon`.
 

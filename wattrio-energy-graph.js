@@ -5,7 +5,7 @@
 // Mit Wattrio Energiefluss übernimmt die Karte Akkus, PV, Netzbezug und
 // Strompreis automatisch; ohne Wattrio trägt man die Sensoren selbst ein.
 
-const WEG_VERSION = "0.2.7";
+const WEG_VERSION = "0.2.8";
 const WEG_TAG = "wattrio-energy-graph-card";
 
 const WEG_THEMES = {
@@ -202,6 +202,7 @@ class WattrioEnergyGraphCard extends HTMLElement {
     const T = this._T, s = this._src;
     if (!s) return;
     let h = ["low", "mid", "high"].map((k) => `<span><i class="sw" style="background:${T[k]}"></i>${WEG_LV_NAME[k]}</span>`).join("");
+    if (this._hasBest) h += `<span><i class="sw" style="background:${T.low}2e;border-top:3px solid ${T.low}"></i>billigste Zeit</span>`;
     s.batteries.forEach((b, i) => { h += `<span><i class="sw ln" style="background:${T.bats[i % T.bats.length]}"></i>${this._esc(b.name)}</span>`; });
     if (s.grid_import) h += `<span><i class="sw" style="border:1.6px solid ${T.bar}"></i>Netzbezug</span>`;
     if (s.pv) h += `<span><i class="sw" style="background:${T.pv}55;border-top:2px solid ${T.pv}"></i>PV</span>`;
@@ -315,6 +316,17 @@ class WattrioEnergyGraphCard extends HTMLElement {
     return P;
   }
 
+  // Beste Preisperioden (wie die Markierung „Beste Preisperiode“ von Tibber Prices): gestern bis morgen
+  async _loadBest(r) {
+    try {
+      const res = await this._hass.callWS({ type: "call_service", domain: "tibber_prices", service: "get_chartdata", return_response: true,
+        service_data: { entry_id: r.tibber_entry_id, day: ["yesterday", "today", "tomorrow"], period_filter: "best_price", output_format: "array_of_objects" } });
+      const raw = (res && res.response && (res.response.data || res.response)) || [];
+      return (Array.isArray(raw) ? raw : []).map((p) => ({ a: Date.parse(p.start_time) / 1000, b: Date.parse(p.end_time) / 1000 }))
+        .filter((p) => isFinite(p.a) && isFinite(p.b) && p.b > p.a);
+    } catch (e) { console.warn("wattrio-energy-graph: tibber_prices best_price", e); return []; }
+  }
+
   // Preise eines beliebigen Zeitraums (beim Zurückblättern). Tibber Prices: Dienst get_price;
   // sonst der Verlauf des Preissensors. Stufen kommen aus _fallbackLevels.
   async _loadPricesRange(r, a, b) {
@@ -360,11 +372,12 @@ class WattrioEnergyGraphCard extends HTMLElement {
       if (!this._src) { this._src = r; this._renderLegend(); }
       const hist = r.batteries.map((b) => b.entity);
       // PV ändert sich im Sekundentakt: 5-Minuten-Mittel aus der Statistik statt tausender Rohwerte
-      const [P, hi, st, pvs] = await Promise.all([
+      const [P, hi, st, pvs, best] = await Promise.all([
         timed("preise", t1 ? this._loadPricesRange(r, t0 - 86400, t1) : this._loadPrices(r, t0, startIso)),
         hist.length ? timed("akkus", hass.callWS({ type: "history/history_during_period", ...rng, entity_ids: hist, minimal_response: true, no_attributes: true, significant_changes_only: false })) : {},
         r.grid_import ? timed("netz", hass.callWS({ type: "recorder/statistics_during_period", ...rng, statistic_ids: [r.grid_import], period: "hour", types: ["change", "state"] })) : {},
         r.pv ? timed("pv", this._loadPv(r.pv, rng, live)) : [],
+        r.tibber_entry_id ? timed("beste", this._loadBest(r)) : [],
       ]);
       console.debug("wattrio-energy-graph: Ladezeiten (ms)", times, "gesamt", Math.round(performance.now() - T));
       P.sort((a, b) => a.t - b.t);
@@ -381,7 +394,8 @@ class WattrioEnergyGraphCard extends HTMLElement {
       const toSec = (x) => { const n = typeof x === "number" ? x : Date.parse(x); return n > 1e11 ? n / 1000 : n; };
       const BZ = ((st && st[r.grid_import]) || []).map((q) => ({ t: toSec(q.start), v: q.change != null ? Math.max(0, q.change) : null, state: q.state }))
         .filter((b) => b.v != null && b.t >= t0 && (!t1 || b.t < t1));
-      this._data = { t0, t1, live, P: PU, series, BZ };
+      this._data = { t0, t1, live, P: PU, series, BZ, best };
+      if (this._hasBest !== best.length > 0) { this._hasBest = best.length > 0; this._renderLegend(); }
       this._err = null;
       if (!r.batteries.length && !PU.length && !r.pv && !r.grid_import) {
         this._err = "Keine Daten gefunden. Wattrio ist nicht installiert oder die Sensoren fehlen – bitte im Karteneditor eintragen.";
@@ -482,7 +496,8 @@ class WattrioEnergyGraphCard extends HTMLElement {
       if (cur != null && last.state != null && now >= h0 && now < h0 + 3600) BZx.push({ t: h0, v: cur >= last.state ? cur - last.state : cur, partial: true });
     }
 
-    const x0 = 44, x1 = W - 84, y0 = 18, y1 = H - 26;
+    // rechts nur Platz für die Prozent-Achse; die Schilder an der Jetzt-Linie weichen bei Bedarf nach links aus
+    const x0 = 44, x1 = W - (SOC.length ? 40 : 10), y0 = 18, y1 = H - 26;
     const X = (t) => x0 + (t - t0) / (t1 - t0) * (x1 - x0);
     const pvs = PW.map((p) => p.v);
     const pMax = Math.max(40, Math.ceil(Math.max(...pvs, 0) / 20) * 20);
@@ -514,6 +529,14 @@ class WattrioEnergyGraphCard extends HTMLElement {
     if (PW.length) this._txt(g, x0 - 6, y0 - 6, "ct/kWh", { class: "ax", "text-anchor": "end" });
     if (SOC.length) for (let v = 0; v <= 100; v += 25) this._txt(g, x1 + 6, Ys(v) + 4, v + " %", { class: "ax" });
 
+    // Billigste Zeit (beste Preisperiode) als grünes Band über die ganze Höhe
+    const best = (this._data.best || []).filter((q) => q.b > t0 && q.a < t1);
+    for (const q of best) {
+      const xa = X(Math.max(t0, q.a)), xb = X(Math.min(t1, q.b));
+      this._el("rect", { x: xa, y: y0, width: Math.max(1, xb - xa), height: y1 - y0, fill: T.low, "fill-opacity": 0.13 }, g);
+      this._el("rect", { x: xa, y: y0, width: Math.max(1, xb - xa), height: 3, fill: T.low, "fill-opacity": 0.9 }, g);
+    }
+
     // Preisfläche je Stufe
     const base = Yp(Math.max(pMin, 0));
     const runs = [];
@@ -536,8 +559,6 @@ class WattrioEnergyGraphCard extends HTMLElement {
       const d = `M${x},${y1}V${y + rr}Q${x},${y} ${x + rr},${y}H${x + w - rr}Q${x + w},${y} ${x + w},${y + rr}V${y1}`;
       this._el("path", { d, fill: T.bar, "fill-opacity": 0.1, stroke: T.surf, "stroke-width": 4, "stroke-linejoin": "round" }, g);
       this._el("path", { d, fill: "none", stroke: T.bar, "stroke-width": 1.6, "stroke-linejoin": "round", "stroke-dasharray": b.partial ? "3 2" : null }, g);
-      const hit = this._el("rect", { x: x - 1, y: Math.min(y - 16, y1 - 24), width: w + 2, height: y1 - Math.min(y - 16, y1 - 24), fill: "transparent", class: "hit" }, hits);
-      hit.addEventListener("click", (e) => { e.stopPropagation(); this._openHour(b, x + w / 2); });
       // Wert über dem Balken; schmale Balken (viele Stunden im Bild) bekommen ihn senkrecht
       const lab = { class: "ax", fill: "#ffffff", "font-weight": 600, stroke: T.surf, "stroke-width": 3, "paint-order": "stroke", "stroke-linejoin": "round" };
       if (w > 16) this._txt(labs, x + w / 2, y - 5, this._fmt(b.v, 1), { ...lab, "text-anchor": "middle", "font-size": 10.5 });
@@ -597,13 +618,26 @@ class WattrioEnergyGraphCard extends HTMLElement {
     const over = items.length ? items[items.length - 1].y - (y1 - 4) : 0;
     if (over > 0) items.forEach((it) => { it.y -= over; });
     const xn = X(now);
+    const pwOf = (it) => it.s.length * 7 + 14, pwMax = Math.max(0, ...items.map(pwOf));
+    const toLeft = xn + 8 + pwMax > W - 2;
     items.forEach((it) => {
       this._el("circle", { cx: xn, cy: it.cy, r: 3.5, fill: it.c, stroke: T.surf, "stroke-width": 2 }, g);
-      this._el("rect", { x: xn + 8, y: it.y - 9, width: it.s.length * 7 + 14, height: 18, rx: 4, fill: T.surf, stroke: it.c, "stroke-width": 1.2 }, g);
-      this._txt(g, xn + 15, it.y + 4, it.s, { class: "lbl", fill: T.lbl });
+      const lx = toLeft ? xn - 8 - pwOf(it) : xn + 8;
+      this._el("rect", { x: lx, y: it.y - 9, width: pwOf(it), height: 18, rx: 4, fill: T.surf, stroke: it.c, "stroke-width": 1.2 }, g);
+      this._txt(g, lx + 7, it.y + 4, it.s, { class: "lbl", fill: T.lbl });
     });
 
     svg.appendChild(hits);
+    // Klick oder Tippen irgendwo in die Spalte einer Stunde öffnet ihre Details (auf dem Handy sind die Balken nur wenige Pixel breit)
+    const barAt = (px) => { const t = t0 + (px - x0) / (x1 - x0) * (t1 - t0); return BZx.find((q) => q.v >= 0.1 && q.t + 3600 > t0 && t >= q.t && t < q.t + 3600); };
+    svg.addEventListener("click", (e) => {
+      const rc = svg.getBoundingClientRect(), px = e.clientX - rc.left, py = e.clientY - rc.top;
+      if (px < x0 || px > x1 || py < y0 - 12 || py > y1 + 20) return;
+      const b = barAt(px);
+      if (!b) return;
+      e.stopPropagation();
+      this._openHour(b, X(b.t + 1800));
+    });
     if (this._pop && this._popHour != null) { const b = BZx.find((q) => q.t === this._popHour); if (b) this._openHour(b, X(b.t + 1800), true); }
 
     // Tooltip
@@ -615,11 +649,13 @@ class WattrioEnergyGraphCard extends HTMLElement {
       if (px < x0 || px > x1) { hide(); return; }
       const t = t0 + (px - x0) / (x1 - x0) * (t1 - t0), p = priceAt(t), b = BZx.find((q) => t >= q.t && t < q.t + 3600);
       cross.setAttribute("x1", px); cross.setAttribute("x2", px); cross.setAttribute("visibility", "visible");
-      let h = `<div class="t">${dayName(t)} · ${hhmm(Math.floor(t / 900) * 900)}</div>`;
+      svg.style.cursor = b && b.v >= 0.1 ? "pointer" : "";
+      const inBest = best.some((q) => t >= q.a && t < q.b);
+      let h = `<div class="t">${dayName(t)} · ${hhmm(Math.floor(t / 900) * 900)}${inBest ? ` · <span style="color:${T.low}">billigste Zeit</span>` : ""}</div>`;
       if (p) h += `<div class="r"><i><span class="sw" style="background:${T[p.lv]}"></span>Preis (${WEG_LV_NAME[p.lv]})</i><b>${this._fmt(p.v, 1)} ct</b></div>`;
       src.batteries.forEach((bt, i) => { h += `<div class="r"><i><span class="sw ln" style="background:${T.bats[i % T.bats.length]}"></span>${this._esc(bt.name)}</i><b>${t > now ? "–" : this._fmt(at(SOC[i], t), 0) + " %"}</b></div>`; });
       if (src.grid_import) h += `<div class="r"><i><span class="sw" style="border:1.6px solid ${T.bar}"></span>Bezug ${b ? hhmm(b.t) + "–" + hhmm(b.t + 3600) : ""}</i><b>${b ? this._fmt(b.v, 2) + " kWh" : "–"}</b></div>`;
-      if (b && src.consumers.length) h += `<div class="t" style="margin:4px 0 0">Klick: Kauf und Verbraucher dieser Stunde</div>`;
+      if (b && src.consumers.length) h += `<div class="t" style="margin:4px 0 0">Klick oder Tippen: Kauf und Verbraucher dieser Stunde</div>`;
       if (src.pv) { const v = at(PV, t); h += `<div class="r"><i><span class="sw" style="background:${T.pv}"></span>PV</i><b>${v == null ? "–" : this._fmt(v * 1000, 0) + " W"}</b></div>`; }
       tip.innerHTML = h; tip.style.display = "block";
       const tw = tip.offsetWidth; tip.style.left = (px + 16 + tw > rc.width ? px - 16 - tw : px + 16) + "px"; tip.style.top = Math.max(0, clientY - rc.top - 20) + "px";

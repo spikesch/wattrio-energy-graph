@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.8 – 2026-12-09
+
+**Deutsch**
+- Billigste Zeit: die beste Preisperiode von Tibber Prices erscheint als grünes Band über die ganze Höhe, wie in der bisherigen Preiskarte
+- Handy: Tippen irgendwo in die Spalte einer Stunde öffnet ihre Details; die schmalen Balken muss man nicht mehr treffen
+- Hochformat: rechts ist nur noch Platz für die Prozent-Achse; die Werte an der Jetzt-Linie weichen nach links aus, wenn rechts kein Platz ist
+
+**English**
+- Cheapest time: Tibber Prices' best price period is shown as a full-height green band, as in the previous price card
+- Phones: tapping anywhere in an hour's column opens its details; no need to hit the narrow bars
+- Portrait: the right margin only holds the percent axis; the values at the now line move to the left when there is no room on the right
+
 ## 0.2.7 – 2026-12-08
 
 **Deutsch**
