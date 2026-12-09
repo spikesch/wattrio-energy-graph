@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0 – 2026-12-09
+
+**Deutsch**
+- Zurückblättern zeigt jetzt genau den gewählten Tag von 0 bis 24 Uhr; die aktuelle Ansicht bleibt bei 24 Stunden zurück und allen bekannten Preisen nach vorn
+- Behoben: in früheren Tagen erschien am rechten Rand ein Balken für die laufende Stunde
+
+**English**
+- Paging back now shows exactly the selected day from midnight to midnight; the live view keeps 24 hours back and all known prices ahead
+- Fixed: earlier days showed a bar for the current hour at the right edge
+
 ## 0.2.9 – 2026-12-09
 
 **Deutsch**

@@ -5,7 +5,7 @@
 // Mit Wattrio Energiefluss übernimmt die Karte Akkus, PV, Netzbezug und
 // Strompreis automatisch; ohne Wattrio trägt man die Sensoren selbst ein.
 
-const WEG_VERSION = "0.2.9";
+const WEG_VERSION = "0.3.0";
 const WEG_TAG = "wattrio-energy-graph-card";
 
 const WEG_THEMES = {
@@ -360,10 +360,10 @@ class WattrioEnergyGraphCard extends HTMLElement {
     this._loading = true;
     const c = this._cfg, hass = this._hass;
     const now = Date.now() / 1000, off = this._off || 0;
-    // Zurückgeblättert: Fenster um ganze Tage verschoben, endet am Ende des Folgetags
+    // Zurückgeblättert: genau ein Kalendertag (0–24 Uhr) des gewählten Tags
     const A = now + off * 86400;
-    const t0 = Math.floor((A - c.hours_back * 3600) / 3600) * 3600;
-    const t1 = off ? this._endOfDay(A) + 86400 : null;
+    const t1 = off ? this._endOfDay(A) : null;
+    const t0 = off ? t1 - 86400 : Math.floor((A - c.hours_back * 3600) / 3600) * 3600;
     const live = !t1 || t1 > now;
     const startIso = new Date(t0 * 1000).toISOString();
     const rng = t1 ? { start_time: startIso, end_time: new Date(Math.min(t1, now) * 1000).toISOString() } : { start_time: startIso };
@@ -493,7 +493,7 @@ class WattrioEnergyGraphCard extends HTMLElement {
     const PV = src.pv ? sample(src.pv).map((p) => ({ t: p.t, v: p.v == null ? null : Math.max(0, p.v * pvK) })) : [];
 
     const BZx = BZ.slice();
-    if (src.grid_import && BZ.length) {
+    if (live && src.grid_import && BZ.length) { // laufende Stunde nur in der aktuellen Ansicht
       const last = BZ[BZ.length - 1], cur = this._stateNum(src.grid_import), h0 = last.t + 3600;
       // Tageszähler springen um Mitternacht auf 0: dann zählt der aktuelle Stand allein
       if (cur != null && last.state != null && now >= h0 && now < h0 + 3600) BZx.push({ t: h0, v: cur >= last.state ? cur - last.state : cur, partial: true });
