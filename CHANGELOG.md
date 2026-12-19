@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.1 – 2026-12-19
+
+**Deutsch**
+- Farbwelt Wattrio: Netzbezug-Balken in Glasoptik, wie in der SmartFlow Preisampel (Neon bleibt bei den hohlen Balken)
+
+**English**
+- Wattrio theme: grid import bars in a glass look, as in SmartFlow Preisampel (Neon keeps the hollow bars)
+
 ## 0.3.0 – 2026-12-09
 
 **Deutsch**

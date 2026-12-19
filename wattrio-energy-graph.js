@@ -5,7 +5,7 @@
 // Mit Wattrio Energiefluss übernimmt die Karte Akkus, PV, Netzbezug und
 // Strompreis automatisch; ohne Wattrio trägt man die Sensoren selbst ein.
 
-const WEG_VERSION = "0.3.0";
+const WEG_VERSION = "0.3.1";
 const WEG_TAG = "wattrio-energy-graph-card";
 
 const WEG_THEMES = {
@@ -21,6 +21,7 @@ const WEG_THEMES = {
       "linear-gradient(165deg, #0d2a47 0%, #0b3150 45%, #0a2440 100%)",
     border: "1px solid rgba(160,215,255,.14)", title: "#eaf6ff",
     shadow: "0 14px 40px rgba(0,10,25,.55), inset 0 1px 0 rgba(255,255,255,.08)",
+    glassBars: true, // Netzbezug als Glasplatten wie in der SmartFlow Preisampel
   },
   neon: {
     low: "#2ecc71", mid: "#f1c40f", high: "#e74c3c",
@@ -521,6 +522,19 @@ class WattrioEnergyGraphCard extends HTMLElement {
     }
     const pat = this._el("pattern", { id: `${uid}-h`, width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, defs);
     this._el("line", { x1: 0, y1: 0, x2: 0, y2: 6, stroke: T.hatch, "stroke-width": 2 }, pat);
+    if (T.glassBars) {
+      const lg = (id, stops) => { const e = this._el("linearGradient", { id: `${uid}-${id}`, x1: 0, y1: 0, x2: 0, y2: 1 }, defs); stops.forEach(([off, c, op]) => this._el("stop", { offset: off, "stop-color": c, "stop-opacity": op }, e)); };
+      lg("slab", [["0", "#ffffff", 0.16], ["0.5", "#ffffff", 0.05], ["1", "#ffffff", 0.03]]);
+      lg("sheen", [["0", "#ffffff", 0.26], ["1", "#ffffff", 0]]);
+    }
+    // Glasplatte (wie die Kacheln der Wattrio-Glaskarte): Schatten, getönter Körper, matter Verlauf, Glanzkante
+    const slab = (parent, x, y, w, h, colour, o = {}) => {
+      const r = Math.max(0, Math.min(o.r ?? 7, h / 3, w / 2));
+      if (o.shadow !== false) this._el("rect", { x: x + 1, y: y + 2.5, width: w, height: h, rx: r, fill: "#020a14", "fill-opacity": 0.32 }, parent);
+      this._el("rect", { x, y, width: w, height: h, rx: r, fill: colour, "fill-opacity": o.body ?? 0.1 }, parent);
+      this._el("rect", { x, y, width: w, height: h, rx: r, fill: `url(#${uid}-slab)`, stroke: colour, "stroke-opacity": o.rim ?? 0.55, "stroke-width": 0.9 }, parent);
+      if (w > 4) this._el("rect", { x: x + 1.5, y: y + 1.2, width: w - 3, height: Math.min(h * 0.42, 12), rx: Math.max(1, r - 1), fill: `url(#${uid}-sheen)` }, parent);
+    };
     const g = this._el("g", {}, svg);
 
     // Raster und Achsen
@@ -560,8 +574,11 @@ class WattrioEnergyGraphCard extends HTMLElement {
       if (b.v < 0.1 || b.t + 3600 <= t0) return;
       const x = X(b.t) + 2, w = Math.max(2, X(b.t + 3600) - X(b.t) - 4), y = Yb(b.v), h = Math.max(1, y1 - y), rr = Math.min(3, h, w / 2);
       const d = `M${x},${y1}V${y + rr}Q${x},${y} ${x + rr},${y}H${x + w - rr}Q${x + w},${y} ${x + w},${y + rr}V${y1}`;
-      this._el("path", { d, fill: T.bar, "fill-opacity": 0.1, stroke: T.surf, "stroke-width": 4, "stroke-linejoin": "round" }, g);
-      this._el("path", { d, fill: "none", stroke: T.bar, "stroke-width": 1.6, "stroke-linejoin": "round", "stroke-dasharray": b.partial ? "3 2" : null }, g);
+      if (T.glassBars) slab(g, x, y, w, h + 2, T.bar, { r: Math.min(3, w / 2), body: b.partial ? 0.06 : 0.16, rim: b.partial ? 0.4 : 0.8, shadow: w > 6 });
+      else {
+        this._el("path", { d, fill: T.bar, "fill-opacity": 0.1, stroke: T.surf, "stroke-width": 4, "stroke-linejoin": "round" }, g);
+        this._el("path", { d, fill: "none", stroke: T.bar, "stroke-width": 1.6, "stroke-linejoin": "round", "stroke-dasharray": b.partial ? "3 2" : null }, g);
+      }
       // Wert über dem Balken; schmale Balken (viele Stunden im Bild) bekommen ihn senkrecht
       const lab = { class: "ax", fill: "#ffffff", "font-weight": 600, stroke: T.surf, "stroke-width": 3, "paint-order": "stroke", "stroke-linejoin": "round" };
       if (w > 16) this._txt(labs, x + w / 2, y - 5, this._fmt(b.v, 1), { ...lab, "text-anchor": "middle", "font-size": 10.5 });
